@@ -36,13 +36,22 @@
 .sheet-filter input { border: 1px solid var(--c-hairline); background: var(--c-canvas); border-radius: var(--c-r-md); font: 0.8rem var(--c-sans); color: var(--c-body); padding: 0.28rem 0.6rem; width: 11rem; }
 .sheet-filter input:focus { outline: none; border-color: var(--c-primary); }
 
+/* find & replace bar */
+.sheet-find { display: flex; align-items: center; gap: 0.4rem; flex: none; padding: 0.4rem clamp(0.6rem, 2vw, 1rem); border-bottom: 1px solid var(--c-hairline); background: var(--c-cream-strong); }
+.sheet-find input { border: 1px solid var(--c-hairline); background: var(--c-canvas); border-radius: var(--c-r-md); font: 0.82rem var(--c-sans); color: var(--c-body); padding: 0.28rem 0.6rem; }
+.sheet-find button { border: 1px solid var(--c-hairline); background: var(--c-canvas); border-radius: var(--c-r-md); padding: 0.28rem 0.7rem; font: 500 0.8rem var(--c-sans); color: var(--c-body); cursor: pointer; }
+.sheet-find button:hover { border-color: var(--c-primary); color: var(--c-primary); }
+.sheet-find-x { margin-left: auto; }
+
 /* the grid itself */
 .sheet-scroll { flex: 1; min-height: 0; overflow: auto; outline: none; background: var(--c-canvas); }
 .sheet-inner { position: relative; }
 
 .sheet-head-row { position: sticky; top: 0; z-index: 3; display: flex; }
 .sheet-corner { position: sticky; left: 0; z-index: 4; flex: none; background: var(--c-cream-strong); border-right: 1px solid var(--c-hairline); border-bottom: 1px solid var(--c-hairline); }
-.sheet-colhead { flex: none; display: flex; align-items: center; justify-content: center; background: var(--c-surface-soft); border-right: 1px solid var(--c-hairline); border-bottom: 1px solid var(--c-hairline); font: 500 0.72rem var(--c-mono); letter-spacing: 0.08em; color: var(--c-muted); }
+.sheet-colhead { position: relative; flex: none; display: flex; align-items: center; justify-content: center; background: var(--c-surface-soft); border-right: 1px solid var(--c-hairline); border-bottom: 1px solid var(--c-hairline); font: 500 0.72rem var(--c-mono); letter-spacing: 0.08em; color: var(--c-muted); }
+.sheet-colresize { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 5; }
+.sheet-colresize:hover { background: var(--c-primary); }
 .sheet-colhead.on { background: color-mix(in srgb, var(--c-primary) 16%, var(--c-surface-soft)); color: var(--c-ink); }
 
 .sheet-row { position: absolute; left: 0; display: flex; }

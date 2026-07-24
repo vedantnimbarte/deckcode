@@ -53,6 +53,8 @@ export function DashApp() {
       if (!next.length) delete out[col]
       return out
     })
+  const replaceFilter = (col: string, vals: string[]) =>
+    setFilters((f) => { const out = { ...f }; if (vals.length) out[col] = vals; else delete out[col]; return out })
   const activeChips = Object.entries(filters).flatMap(([col, vals]) => vals.map((v) => ({ col, v })))
 
   const addTile = (type: TileType) => { setAdding(false); if (db) edit({ ...db, tiles: [...db.tiles, autoConfig(newTile(type), table, numericCols)] }) }
@@ -85,6 +87,7 @@ export function DashApp() {
           )}
         </div>
         <div className="dash-actions">
+          <button className="btn-ghost" disabled={!db.tiles.length} onClick={() => window.print()} title="Export / print to PDF"><Icon name="download" /><span>Export</span></button>
           <button className="btn-ghost" disabled={!db.wbId} onClick={() => setAdding((a) => !a)}><Icon name="plus" /><span>Add tile</span></button>
         </div>
         {adding && (
@@ -116,6 +119,7 @@ export function DashApp() {
               numericCols={numericCols}
               filters={filters}
               onToggle={toggleFilter}
+              onReplace={replaceFilter}
               onPatch={(p) => patchTile(tile.id, p)}
               onRemove={() => removeTile(tile.id)}
               onDragStart={() => (drag.current = i)}
@@ -140,10 +144,10 @@ function autoConfig(tile: Tile, table: Table, numericCols: string[]): Tile {
 }
 
 function TileCard({
-  tile, table, numericCols, filters, onToggle, onPatch, onRemove, onDragStart, onDrop,
+  tile, table, numericCols, filters, onToggle, onReplace, onPatch, onRemove, onDragStart, onDrop,
 }: {
   tile: Tile; table: Table; numericCols: string[]; filters: Record<string, string[]>
-  onToggle: (c: string, v: string) => void; onPatch: (p: Partial<Tile>) => void; onRemove: () => void
+  onToggle: (c: string, v: string) => void; onReplace: (c: string, vals: string[]) => void; onPatch: (p: Partial<Tile>) => void; onRemove: () => void
   onDragStart: () => void; onDrop: () => void
 }) {
   const [cfg, setCfg] = useState(false)
@@ -189,6 +193,14 @@ function TileCard({
               </label>
             </>
           )}
+          {(tile.type === 'bar' || tile.type === 'pie') && (
+            <label>Drill into
+              <select value={tile.drill || ''} onChange={(e) => onPatch({ drill: e.target.value || undefined })}>
+                <option value="">No drill-down</option>
+                {table.columns.filter((c) => c !== tile.dim).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+          )}
           <label>Width
             <select value={tile.w} onChange={(e) => onPatch({ w: Number(e.target.value) })}>
               {[3, 4, 6, 8, 12].map((n) => <option key={n} value={n}>{n} / 12</option>)}
@@ -202,7 +214,7 @@ function TileCard({
         </div>
       ) : (
         <div className="tile-body">
-          <TileChart tile={tile} table={table} filters={filters} onToggle={onToggle} />
+          <TileChart tile={tile} table={table} filters={filters} onToggle={onToggle} onReplace={onReplace} />
         </div>
       )}
     </section>

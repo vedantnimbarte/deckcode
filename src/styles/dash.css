@@ -105,6 +105,20 @@
 .dash-empty-title { font: 500 clamp(2rem, 5vw, 3rem)/1.03 var(--c-serif); letter-spacing: -0.02em; color: var(--c-ink); margin: 0 0 0.5rem; }
 .dash-empty-sub { font: 400 1.05rem/1.6 var(--c-sans); color: var(--c-muted); max-width: 32rem; margin-bottom: 1.4rem; }
 
+.tile-drill { height: 100%; display: flex; flex-direction: column; }
+.tile-drill-back { align-self: flex-start; border: none; background: none; cursor: pointer; color: var(--c-primary); font: 500 0.76rem var(--c-sans); padding: 0 0 0.3rem; }
+.slicer-range { display: flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.3rem 0.5rem; border-bottom: 1px solid var(--c-hairline); margin-bottom: 0.3rem; }
+.slicer-range input { flex: 1; min-width: 0; border: 1px solid var(--c-hairline); background: var(--c-canvas); border-radius: 5px; font: 0.74rem var(--c-mono); color: var(--c-body); padding: 0.2rem 0.3rem; }
+.slicer-range span { color: var(--c-muted-soft); }
+
 .dash-workspace :focus-visible { outline: 2px solid var(--c-primary); outline-offset: 1px; }
+
+/* Export: print only the tiles, one flowing page. */
+@media print {
+  .shell-nav, .dash-bar, .dash-filters, .tile-tools { display: none !important; }
+  .shell, .shell-main, .dash-workspace, .dash-grid { display: block !important; height: auto !important; overflow: visible !important; }
+  .dash-grid { padding: 0 !important; }
+  .tile { break-inside: avoid; border-color: var(--c-hairline); margin-bottom: 1rem; }
+}
 @media (prefers-reduced-motion: reduce) { .dashcard { transition: none; } }
 @media (max-width: 720px) { .dash-grid { grid-template-columns: repeat(4, 1fr); } .tile { grid-column: span 4 !important; } }

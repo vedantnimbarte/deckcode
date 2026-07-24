@@ -4,6 +4,7 @@ import { DocEditor } from './Editor.tsx'
 import { Database } from './Database.tsx'
 import { loadDocs, newDoc, removeDoc, patchDoc, docTitle, editedLabel, type DocKind, type DocRecord } from './store.ts'
 import { docToDeckMarkdown } from './toDeck.ts'
+import { TEMPLATES, type Template } from './templates.ts'
 import { upsertDeck } from '../deck/library.ts'
 import { parseDeck } from '../deck/parse.ts'
 
@@ -25,6 +26,12 @@ export function DocsApp() {
     const rec = newDoc(parent, kind)
     refresh()
     if (parent) setExpanded((s) => new Set(s).add(parent))
+    open(rec.id)
+  }
+  const createFromTemplate = (tpl: Template) => {
+    const rec = newDoc(undefined, 'page')
+    patchDoc(rec.id, { title: tpl.title, content: tpl.content })
+    refresh()
     open(rec.id)
   }
   const remove = (id: string) => {
@@ -71,7 +78,7 @@ export function DocsApp() {
 
       <section className="docs-canvas">
         {!openDoc ? (
-          <Empty onNewPage={() => create(undefined, 'page')} onNewDb={() => create(undefined, 'db')} />
+          <Empty onNewPage={() => create(undefined, 'page')} onNewDb={() => create(undefined, 'db')} onTemplate={createFromTemplate} />
         ) : (
           <>
             <header className="docs-bar">
@@ -135,7 +142,7 @@ function TreeNode({
   )
 }
 
-function Empty({ onNewPage, onNewDb }: { onNewPage: () => void; onNewDb: () => void }) {
+function Empty({ onNewPage, onNewDb, onTemplate }: { onNewPage: () => void; onNewDb: () => void; onTemplate: (t: Template) => void }) {
   return (
     <div className="docs-empty">
       <p className="docs-empty-eyebrow">Docs</p>
@@ -152,6 +159,12 @@ function Empty({ onNewPage, onNewDb }: { onNewPage: () => void; onNewDb: () => v
           <span className="docs-empty-ct">New database</span>
           <span className="docs-empty-cd">Track work as a table or drag it across a board.</span>
         </button>
+      </div>
+      <p className="docs-tpl-label">Start from a template</p>
+      <div className="docs-tpl-row">
+        {TEMPLATES.filter((t) => t.id !== 'blank').map((t) => (
+          <button key={t.id} className="docs-tpl" onClick={() => onTemplate(t)}><span>{t.icon}</span>{t.name}</button>
+        ))}
       </div>
     </div>
   )

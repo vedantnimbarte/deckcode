@@ -10,7 +10,7 @@
 export type NumFmt = 'gen' | 'int' | '1dp' | '2dp' | 'usd' | 'pct' | 'comma'
 export type CellFormat = { b?: boolean; i?: boolean; a?: 'l' | 'c' | 'r'; num?: NumFmt; fill?: string; color?: string }
 export type Cell = { v: string; f?: CellFormat }
-export type Sheet = { id: string; name: string; rows: number; cols: number; cells: Record<string, Cell> }
+export type Sheet = { id: string; name: string; rows: number; cols: number; cells: Record<string, Cell>; colW?: Record<number, number> }
 export type Workbook = { id: string; name: string; sheets: Sheet[]; updatedAt: number; fav?: boolean }
 
 export type CellErr = { e: string }
@@ -81,6 +81,30 @@ const FUNCS: Record<string, (args: Arg[]) => Val> = {
   RIGHT: (a) => { const s = toStr(scalar(a[0])); const n = a[1] != null ? Number(toNum(scalar(a[1]))) : 1; return s.slice(s.length - n) },
   UPPER: (a) => toStr(scalar(a[0])).toUpperCase(),
   LOWER: (a) => toStr(scalar(a[0])).toLowerCase(),
+  TRIM: (a) => toStr(scalar(a[0])).trim(),
+  MID: (a) => { const s = toStr(scalar(a[0])); const start = Number(toNum(scalar(a[1]))) - 1; const len = Number(toNum(scalar(a[2]))); return s.slice(Math.max(0, start), Math.max(0, start) + len) },
+  SUBSTITUTE: (a) => toStr(scalar(a[0])).split(toStr(scalar(a[1]))).join(toStr(scalar(a[2]))),
+  PROPER: (a) => toStr(scalar(a[0])).replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase()),
+  INT: (a) => Math.floor(Number(toNum(scalar(a[0])))),
+  CEILING: (a) => Math.ceil(Number(toNum(scalar(a[0])))),
+  FLOOR: (a) => Math.floor(Number(toNum(scalar(a[0])))),
+  ROUNDUP: (a) => { const p = 10 ** (a[1] != null ? Number(toNum(scalar(a[1]))) : 0); return Math.ceil(Number(toNum(scalar(a[0]))) * p) / p },
+  ROUNDDOWN: (a) => { const p = 10 ** (a[1] != null ? Number(toNum(scalar(a[1]))) : 0); return Math.trunc(Number(toNum(scalar(a[0]))) * p) / p },
+  MEDIAN: (a) => { const n = nums(a).sort((x, y) => x - y); if (!n.length) return 0; const m = Math.floor(n.length / 2); return n.length % 2 ? n[m] : (n[m - 1] + n[m]) / 2 },
+  IFERROR: (a) => (isErr(scalar(a[0])) ? scalar(a[1]) : scalar(a[0])),
+  YEAR: (a) => dpart(a[0], (d) => d.getFullYear()),
+  MONTH: (a) => dpart(a[0], (d) => d.getMonth() + 1),
+  DAY: (a) => dpart(a[0], (d) => d.getDate()),
+  WEEKDAY: (a) => dpart(a[0], (d) => d.getDay() + 1),
+  TODAY: () => isoDate(new Date()),
+  NOW: () => new Date().toISOString().slice(0, 16).replace('T', ' '),
+  DATE: (a) => isoDate(new Date(Number(toNum(scalar(a[0]))), Number(toNum(scalar(a[1]))) - 1, Number(toNum(scalar(a[2]))))),
+}
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const isoDate = (d: Date): string => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+function dpart(a: Arg | undefined, get: (d: Date) => number): Val {
+  const d = new Date(toStr(scalar(a)))
+  return Number.isNaN(d.getTime()) ? { e: '#VALUE!' } : get(d)
 }
 const scalar = (a: Arg | undefined): Val => (a === undefined ? '' : Array.isArray(a) ? (a[0] ?? '') : a)
 

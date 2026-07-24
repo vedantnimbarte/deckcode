@@ -4,13 +4,15 @@
 //  · pie is the one categorical form → the validated 8-hue palette (var(--cat-N)), folded to "Other"
 //    past 8 slices, with a legend. Text stays in ink tokens.
 //  · every mark carries a <title> hover tooltip; charts are clickable to cross-filter.
+import { useState } from 'react'
 import { aggregate, aggregateOne, applyFilters, distinct, fmtNum, type Row, type Table } from './data.ts'
 import type { Tile } from './store.ts'
 
 const W = 640
 const trunc = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
-export function TileChart({ tile, table, filters, onToggle }: { tile: Tile; table: Table; filters: Record<string, string[]>; onToggle: (col: string, val: string) => void }) {
+export function TileChart({ tile, table, filters, onToggle, onReplace }: { tile: Tile; table: Table; filters: Record<string, string[]>; onToggle: (col: string, val: string) => void; onReplace: (col: string, vals: string[]) => void }) {
+  const [drill, setDrill] = useState<string | null>(null)
   const needDim = tile.type !== 'kpi' && tile.type !== 'table'
   const needMeasure = tile.type === 'kpi' || tile.type === 'bar' || tile.type === 'line' || tile.type === 'area' || tile.type === 'pie'
   if ((needDim && !tile.dim) || (needMeasure && tile.type !== 'kpi' && !tile.measure && tile.agg !== 'count') || (tile.type === 'kpi' && !tile.measure && tile.agg !== 'count'))
@@ -28,14 +30,30 @@ export function TileChart({ tile, table, filters, onToggle }: { tile: Tile; tabl
   }
   if (tile.type === 'slicer') {
     const rows = applyFilters(table.rows, filters, tile.dim)
+    const values = distinct(rows, tile.dim!)
     const sel = new Set(filters[tile.dim!] || [])
-    return <Slicer values={distinct(rows, tile.dim!)} rows={rows} field={tile.dim!} selected={sel} onToggle={(v) => onToggle(tile.dim!, v)} />
+    return <Slicer values={values} rows={rows} field={tile.dim!} selected={sel} onToggle={(v) => onToggle(tile.dim!, v)} onReplace={(vals) => onReplace(tile.dim!, vals)} />
   }
 
-  // charts on a dimension cross-filter: aggregate rows filtered by everything EXCEPT this dim
+  // Drill-down: with a secondary dimension set, clicking a category re-groups the SAME chart by
+  // the drill dimension within that category. Otherwise a click cross-filters every other tile.
+  const canDrill = !!tile.drill && (tile.type === 'bar' || tile.type === 'pie')
+  if (canDrill && drill) {
+    const scoped = applyFilters(table.rows.filter((r) => String(r[tile.dim!]) === drill), filters, tile.drill)
+    const groups = aggregate(scoped, tile.drill!, measure, agg, 'desc', tile.type === 'pie' ? 7 : 12)
+    const sel = new Set(filters[tile.drill!] || [])
+    const pick = (label: string) => onToggle(tile.drill!, label)
+    return (
+      <div className="tile-drill">
+        <button className="tile-drill-back" onClick={() => setDrill(null)}>← {tile.dim}: {trunc(drill, 18)}</button>
+        {tile.type === 'pie' ? <Pie groups={groups} selected={sel} onPick={pick} /> : <HBar groups={groups} selected={sel} onPick={pick} />}
+      </div>
+    )
+  }
+
   const rows = applyFilters(table.rows, filters, tile.dim)
   const selected = new Set(filters[tile.dim!] || [])
-  const pick = (label: string) => onToggle(tile.dim!, label)
+  const pick = canDrill ? (label: string) => setDrill(label) : (label: string) => onToggle(tile.dim!, label)
 
   if (tile.type === 'bar') return <HBar groups={aggregate(rows, tile.dim!, measure, agg, 'desc', 12)} selected={selected} onPick={pick} />
   if (tile.type === 'pie') return <Pie groups={aggregate(rows, tile.dim!, measure, agg, 'desc', 7)} selected={selected} onPick={pick} />
@@ -166,11 +184,29 @@ function DataTable({ table }: { table: Table }) {
   )
 }
 
-// ---- slicer ----
-function Slicer({ values, rows, field, selected, onToggle }: { values: string[]; rows: Row[]; field: string; selected: Set<string>; onToggle: (v: string) => void }) {
+// ---- slicer (with date-range mode) ----
+function Slicer({ values, rows, field, selected, onToggle, onReplace }: { values: string[]; rows: Row[]; field: string; selected: Set<string>; onToggle: (v: string) => void; onReplace: (vals: string[]) => void }) {
+  const [range, setRange] = useState<{ from: string; to: string }>({ from: '', to: '' })
   const count = (v: string) => rows.reduce((n, r) => n + (String(r[field]) === v ? 1 : 0), 0)
+  const isDate = values.length > 0 && values.every((v) => !Number.isNaN(Date.parse(v)))
+
+  const applyRange = (next: { from: string; to: string }) => {
+    setRange(next)
+    if (!next.from && !next.to) return onReplace([])
+    const lo = next.from ? Date.parse(next.from) : -Infinity
+    const hi = next.to ? Date.parse(next.to) : Infinity
+    onReplace(values.filter((v) => { const t = Date.parse(v); return t >= lo && t <= hi }))
+  }
+
   return (
     <div className="slicer">
+      {isDate && (
+        <div className="slicer-range">
+          <input type="date" value={range.from} onChange={(e) => applyRange({ ...range, from: e.target.value })} />
+          <span>→</span>
+          <input type="date" value={range.to} onChange={(e) => applyRange({ ...range, to: e.target.value })} />
+        </div>
+      )}
       {values.map((v) => (
         <button key={v} className={`slicer-item${selected.has(v) ? ' on' : ''}`} onClick={() => onToggle(v)}>
           <span className="slicer-check">{selected.has(v) ? '☑' : '☐'}</span>

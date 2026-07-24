@@ -26,8 +26,26 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
   const [scrollTop, setScrollTop] = useState(0)
   const [viewH, setViewH] = useState(600)
   const [filter, setFilter] = useState('')
+  const [find, setFind] = useState<{ q: string; repl: string } | null>(null)
+  const [resizing, setResizing] = useState<{ c: number; w: number } | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const raf = useRef<number>()
+
+  const cw = (c: number) => (resizing?.c === c ? resizing.w : sheet.colW?.[c] ?? COL_W)
+  const colX = (c: number) => { let x = 0; for (let i = 0; i < c; i++) x += cw(i); return x }
+  const totalW = colX(sheet.cols)
+  const startResize = (c: number, e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    const startX = e.clientX, startW = cw(c)
+    const onMove = (ev: MouseEvent) => setResizing({ c, w: Math.max(48, startW + ev.clientX - startX) })
+    const onUp = (ev: MouseEvent) => {
+      removeEventListener('mousemove', onMove); removeEventListener('mouseup', onUp)
+      const w = Math.max(48, startW + ev.clientX - startX)
+      onChange(mapSheet(wb, sheetId, (s) => ({ ...s, colW: { ...s.colW, [c]: w } })))
+      setResizing(null)
+    }
+    addEventListener('mousemove', onMove); addEventListener('mouseup', onUp)
+  }
 
   useEffect(() => { const el = scroller.current; if (el) setViewH(el.clientHeight) }, [])
   const onScroll = () => {
@@ -67,9 +85,30 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     const top = r * ROW_H, bottom = top + ROW_H
     if (top < el.scrollTop) el.scrollTop = top
     else if (bottom > el.scrollTop + el.clientHeight - HEAD_H) el.scrollTop = bottom - el.clientHeight + HEAD_H
-    const left = c * COL_W, right = left + COL_W
+    const left = colX(c), right = left + cw(c)
     if (left < el.scrollLeft) el.scrollLeft = left
     else if (right > el.scrollLeft + el.clientWidth - GUTTER) el.scrollLeft = right - el.clientWidth + GUTTER
+  }
+  // Find next cell whose display contains the query, scanning from the current focus.
+  const findNext = (q: string) => {
+    if (!q) return
+    const needle = q.toLowerCase()
+    const total = sheet.rows * sheet.cols
+    const start = sel.fr * sheet.cols + sel.fc
+    for (let k = 1; k <= total; k++) {
+      const idx = (start + k) % total
+      const r = Math.floor(idx / sheet.cols), c = idx % sheet.cols
+      if (cellDisplay(ev, sheet, addr(c, r)).toLowerCase().includes(needle)) { setSel({ ar: r, ac: c, fr: r, fc: c }); ensureVisible(r, c); return }
+    }
+  }
+  const replaceAll = (q: string, repl: string) => {
+    if (!q) return
+    let next = wb
+    let n = 0
+    for (const [a1, cell] of Object.entries(sheet.cells)) {
+      if (cell.v.includes(q)) { next = setCell(next, sheetId, a1, { v: cell.v.split(q).join(repl) }); n++ }
+    }
+    if (n) onChange(next)
   }
 
   const startEdit = (seed?: string, src: 'grid' | 'bar' = 'grid') => {
@@ -147,14 +186,27 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
         onAddCols={() => onChange(mapSheet(wb, sheetId, (s) => ({ ...s, cols: s.cols + 10 })))}
         filter={filter}
         onFilter={setFilter}
+        onFind={() => setFind((f) => (f ? null : { q: '', repl: '' }))}
       />
+      {find && (
+        <div className="sheet-find">
+          <input autoFocus placeholder="Find" value={find.q} onChange={(e) => setFind({ ...find, q: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') findNext(find.q); if (e.key === 'Escape') setFind(null) }} />
+          <button onClick={() => findNext(find.q)}>Find next</button>
+          <input placeholder="Replace with" value={find.repl} onChange={(e) => setFind({ ...find, repl: e.target.value })} />
+          <button onClick={() => replaceAll(find.q, find.repl)}>Replace all</button>
+          <button className="sheet-find-x" onClick={() => setFind(null)}>×</button>
+        </div>
+      )}
       <div className="sheet-scroll" ref={scroller} tabIndex={0} onScroll={onScroll} onKeyDown={onKeyDown}>
-        <div className="sheet-inner" style={{ width: GUTTER + sheet.cols * COL_W, height: HEAD_H + sheet.rows * ROW_H }}>
+        <div className="sheet-inner" style={{ width: GUTTER + totalW, height: HEAD_H + sheet.rows * ROW_H }}>
           {/* header */}
           <div className="sheet-head-row" style={{ height: HEAD_H }}>
             <div className="sheet-corner" style={{ width: GUTTER }} />
             {Array.from({ length: sheet.cols }, (_, c) => (
-              <div key={c} className={`sheet-colhead${c >= rect(sel).c0 && c <= rect(sel).c1 ? ' on' : ''}`} style={{ width: COL_W }}>{numToCol(c)}</div>
+              <div key={c} className={`sheet-colhead${c >= rect(sel).c0 && c <= rect(sel).c1 ? ' on' : ''}`} style={{ width: cw(c) }}>
+                {numToCol(c)}
+                <span className="sheet-colresize" onMouseDown={(e) => startResize(c, e)} />
+              </div>
             ))}
           </div>
           {/* rows */}
@@ -173,7 +225,7 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
                   <div
                     key={c}
                     className={`sheet-cell${inRect(sel, r, c) ? ' sel' : ''}${sel.fr === r && sel.fc === c ? ' focus' : ''}${err ? ' err' : ''}`}
-                    style={{ width: COL_W, textAlign: align === 'r' ? 'right' : align === 'c' ? 'center' : 'left', fontWeight: cell?.f?.b ? 600 : undefined, fontStyle: cell?.f?.i ? 'italic' : undefined, background: cell?.f?.fill, color: cell?.f?.color }}
+                    style={{ width: cw(c), textAlign: align === 'r' ? 'right' : align === 'c' ? 'center' : 'left', fontWeight: cell?.f?.b ? 600 : undefined, fontStyle: cell?.f?.i ? 'italic' : undefined, background: cell?.f?.fill, color: cell?.f?.color }}
                     onMouseDown={(e) => { scroller.current?.focus(); if (edit && edit.a1 !== a1) endEdit(true); if (e.shiftKey) setSel((s) => ({ ...s, fr: r, fc: c })); else setSel({ ar: r, ac: c, fr: r, fc: c }) }}
                     onDoubleClick={() => { setSel({ ar: r, ac: c, fr: r, fc: c }); setEdit({ a1, text: cell?.v ?? '', src: 'grid' }) }}
                   >
@@ -232,12 +284,12 @@ function FormulaBar({ raw, editing, onChange, onCommit, onFocusInput, ...p }: { 
 
 // ---- toolbar ----
 function Toolbar({
-  fmt, onBold, onItalic, onAlign, onNum, onFill, onSort, onAddRows, onAddCols, filter, onFilter,
+  fmt, onBold, onItalic, onAlign, onNum, onFill, onSort, onAddRows, onAddCols, filter, onFilter, onFind,
 }: {
   fmt?: Sheet['cells'][string]['f']
   onBold: () => void; onItalic: () => void; onAlign: (a: 'l' | 'c' | 'r') => void; onNum: (n: NumFmt) => void
   onFill: (hex: string) => void; onSort: (dir: 1 | -1) => void; onAddRows: () => void; onAddCols: () => void
-  filter: string; onFilter: (v: string) => void
+  filter: string; onFilter: (v: string) => void; onFind: () => void
 }) {
   return (
     <div className="sheet-toolbar">
@@ -262,6 +314,8 @@ function Toolbar({
       <span className="sheet-tsep" />
       <button onClick={onAddRows} title="Add 50 rows">+ Rows</button>
       <button onClick={onAddCols} title="Add 10 columns">+ Cols</button>
+      <span className="sheet-tsep" />
+      <button onClick={onFind} title="Find & replace">Find</button>
       <label className="sheet-filter">
         <input value={filter} placeholder="Filter column…" onChange={(e) => onFilter(e.target.value)} />
       </label>

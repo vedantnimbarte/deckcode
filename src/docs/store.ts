@@ -14,6 +14,7 @@ export type DocRecord = {
   id: string
   title: string
   icon?: string // emoji
+  cover?: string // cover image URL
   parent?: string // nested-page parent id (roots have none)
   kind: DocKind
   content?: unknown // TipTap JSON doc (kind === 'page')

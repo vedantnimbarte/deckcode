@@ -10,6 +10,7 @@ export type Tile = {
   dim?: string // dimension column (bar/line/area/pie/slicer)
   measure?: string // measure column (kpi/bar/line/area/pie)
   agg?: Agg
+  drill?: string // optional secondary dimension: click a bar/slice to drill into it
   w: number // grid column span (1–12)
   h: number // grid row span
 }

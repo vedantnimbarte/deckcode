@@ -30,10 +30,12 @@ async function uploadImage(file: File): Promise<string | null> {
 // Rich-text page editor. Keyed by doc.id upstream, so it re-inits cleanly per page.
 export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => void }) {
   const [title, setTitle] = useState(doc.title)
+  const [cover, setCover] = useState(doc.cover)
+  const [words, setWords] = useState(0)
   const slash = useSlash()
   const bodyTimer = useRef<ReturnType<typeof setTimeout>>()
   const titleTimer = useRef<ReturnType<typeof setTimeout>>()
-  const editorRef = useRef<HTMLDivElement>(null)
+  const coverInput = useRef<HTMLInputElement>(null)
 
   const editor = useEditor({
     extensions: [
@@ -71,11 +73,20 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
     onUpdate: ({ editor }) => {
       clearTimeout(bodyTimer.current)
       const json = editor.getJSON()
+      const text = editor.getText().trim()
+      setWords(text ? text.split(/\s+/).length : 0)
       bodyTimer.current = setTimeout(() => {
         patchDoc(doc.id, { content: json })
       }, 500)
     },
+    onCreate: ({ editor }) => { const t = editor.getText().trim(); setWords(t ? t.split(/\s+/).length : 0) },
   })
+
+  const setCoverImage = async (file: File) => {
+    const path = await uploadImage(file)
+    if (path) { setCover(path); patchDoc(doc.id, { cover: path }); onChange() }
+  }
+  const removeCover = () => { setCover(undefined); patchDoc(doc.id, { cover: undefined }); onChange() }
 
   // Title saves debounced; notify parent so the sidebar tree relabels live.
   const editTitle = (v: string) => {
@@ -90,8 +101,18 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
   useEffect(() => () => { clearTimeout(bodyTimer.current); clearTimeout(titleTimer.current) }, [])
 
   return (
-    <div className="doc-page" ref={editorRef}>
+    <div className="doc-page">
+      <input ref={coverInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setCoverImage(f); e.target.value = '' }} />
+      {cover && (
+        <div className="doc-cover" style={{ backgroundImage: `url(${cover})` }}>
+          <div className="doc-cover-tools">
+            <button onClick={() => coverInput.current?.click()}>Change</button>
+            <button onClick={removeCover}>Remove</button>
+          </div>
+        </div>
+      )}
       <div className="doc-canvas">
+        {!cover && <button className="doc-add-cover" onClick={() => coverInput.current?.click()}>＋ Add cover</button>}
         <input
           className="doc-title-input"
           value={title}
@@ -125,6 +146,7 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
           </BubbleMenu>
         )}
         <EditorContent editor={editor} />
+        <p className="doc-wordcount">{words} {words === 1 ? 'word' : 'words'}</p>
       </div>
 
       {slash.open && slash.rect && slash.items.length > 0 && (

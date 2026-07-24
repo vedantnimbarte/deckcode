@@ -45,4 +45,18 @@ assert.strictEqual(formatNum(1234.5, 'usd'), '$1,234.50')
 assert.strictEqual(formatNum(0.25, 'pct'), '25%')
 assert.strictEqual(formatNum(1234567, 'comma'), '1,234,567')
 
+// extended functions
+assert.strictEqual(val({ A1: '=TRIM("  hi  ")' }, 'A1'), 'hi')
+assert.strictEqual(val({ A1: '=MID("abcdef",2,3)' }, 'A1'), 'bcd')
+assert.strictEqual(val({ A1: '=SUBSTITUTE("a-b-c","-","+")' }, 'A1'), 'a+b+c')
+assert.strictEqual(val({ A1: '=PROPER("hello world")' }, 'A1'), 'Hello World')
+assert.strictEqual(val({ A1: '=INT(3.9)' }, 'A1'), 3)
+assert.strictEqual(val({ A1: '=ROUNDUP(3.14,1)' }, 'A1'), 3.2)
+assert.strictEqual(val({ A1: '=ROUNDDOWN(3.19,1)' }, 'A1'), 3.1)
+assert.strictEqual(val({ A1: '=MEDIAN(1,3,2)' }, 'A1'), 2)
+assert.strictEqual(val({ A1: '=IFERROR(1/1,"x")' }, 'A1'), 1)
+assert.strictEqual(val({ A1: '=YEAR("2026-07-24")' }, 'A1'), 2026)
+assert.strictEqual(val({ A1: '=MONTH("2026-07-24")' }, 'A1'), 7)
+assert.strictEqual(val({ A1: '=DATE(2026,7,24)' }, 'A1'), '2026-07-24')
+
 console.log('formula.ts — all assertions passed')
