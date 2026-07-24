@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "collab": "tsx server/collab-server.ts",
-    "dev:all": "concurrently -n vite,collab -c cyan,magenta \"vite\" \"tsx server/collab-server.ts\"",
+    "dev:all": "concurrently -n vite,api,collab -c cyan,green,magenta \"vite\" \"npm run server\" \"tsx server/collab-server.ts\"",
     "build": "vite build",
     "preview": "vite preview",
     "gen": "tsx scripts/gen.ts",
@@ -20,7 +20,8 @@
     "deploy": "npm run build && tsx scripts/serve.ts",
     "mcp": "tsx scripts/mcp.ts",
     "test": "tsx scripts/test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "server": "cd server && go run ./cmd/deckcode"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.1.0",

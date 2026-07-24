@@ -19,10 +19,12 @@ const SCREENS: Screen[] = [
 export const normalizeScreen = (v: string | null): Screen =>
   (SCREENS as string[]).includes(v || '') ? (v as Screen) : 'not-found'
 
-// Entering the app always closes out the signup flow — otherwise "Skip for now" and
-// "Do this later" hand back to a gate that bounces straight to the screen just skipped.
+// "Skip for now" marks onboarding done so the gate stops bouncing back to it. It can no longer
+// also set `verified: true` — the server owns that flag and only email-code verification moves
+// it, so a client claiming to be verified is simply ignored. App.tsx's gate was relaxed to match:
+// an unverified account reaches the app, it just keeps being nudged to confirm its address.
 const enterApp = async () => {
-  if (currentAccount()) await updateAccount({ verified: true, onboarded: true })
+  if (currentAccount()) await updateAccount({ onboarded: true })
   location.assign('?view=dashboard')
 }
 
@@ -542,7 +544,14 @@ function QrBlock({ secret }: { secret: string }) {
 }
 
 function TwoFactor({ go }: Nav) {
-  const secret = useMemo(() => (currentAccount()?.salt || 'deckcode').toUpperCase().padEnd(16, 'X').slice(0, 16), [])
+  // ponytail: a display-only secret derived from the address — there is no TOTP enrolment or
+  // verification server-side yet, so this screen demonstrates the flow rather than enforcing it.
+  // Real 2FA needs the server to issue the secret and check the code; the account already carries
+  // a twoFactor flag for it to hang off.
+  const secret = useMemo(
+    () => (currentAccount()?.email.replace(/\W/g, '') || 'deckcode').toUpperCase().padEnd(16, 'X').slice(0, 16),
+    [],
+  )
   const [code, setCode] = useState('')
   const { error, setError, pending, run } = useSubmit()
 

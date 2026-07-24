@@ -1,0 +1,67 @@
+# Local stack: Postgres, the Go server (which also serves the built SPA), and the existing Node
+# Yjs collab process. Only `app` publishes a port — everything is one origin, so there is no CORS
+# to configure and no cross-site cookie to get wrong.
+#
+#   npm run build && docker compose up --build
+#   open http://localhost:8080
+#
+# Verification codes and (from phase 3) invite emails print to the `app` logs while SMTP_HOST is
+# unset, so the whole flow is testable with no mail account.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: deckcode
+      POSTGRES_PASSWORD: deckcode
+      POSTGRES_DB: deckcode
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U deckcode']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://deckcode:deckcode@postgres:5432/deckcode?sslmode=disable
+      PORT: '8080'
+      DIST_DIR: /app/dist
+      ASSETS_DIR: /app/assets
+      COOKIE_SECURE: 'false' # plain http locally; set true behind TLS
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DECK_MODEL: ${DECK_MODEL:-}
+      IMAGE_API_KEY: ${IMAGE_API_KEY:-}
+      IMAGE_API_URL: ${IMAGE_API_URL:-}
+      IMAGE_MODEL: ${IMAGE_MODEL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-DeckCode <no-reply@deckcode.local>}
+    ports:
+      - '8080:8080'
+    volumes:
+      - assets:/app/assets
+
+  collab:
+    image: node:20-alpine
+    working_dir: /src
+    command: sh -c "npm ci --omit=dev --ignore-scripts && npx tsx server/collab-server.ts"
+    environment:
+      COLLAB_PORT: '1234'
+      YPERSISTENCE: /data/boards-collab-db
+    volumes:
+      - .:/src
+      - collabdata:/data
+    # Deliberately no published port: from phase 5 the Go server authenticates and proxies to it.
+
+volumes:
+  pgdata:
+  assets:
+  collabdata:

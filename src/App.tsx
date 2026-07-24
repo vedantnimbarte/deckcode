@@ -35,8 +35,11 @@ export function App() {
   if (params.has('share')) return <SharePage />
   if (params.has('auth')) return <AuthApp initial={normalizeScreen(params.get('auth'))} />
 
+  // Verification is no longer a hard gate: the server owns `verified`, and only an emailed code
+  // can set it, so blocking here would strand anyone whose mail is slow behind a wall the client
+  // is not allowed to open. Signing in and finishing onboarding are still required.
   const account = currentAccount()
-  const gate = !account ? 'login' : !account.verified ? 'verify-email' : !account.onboarded ? 'onboarding' : null
+  const gate = !account ? 'login' : !account.onboarded ? 'onboarding' : null
   if (gate) {
     location.replace(`?auth=${gate}`)
     return null
