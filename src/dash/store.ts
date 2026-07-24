@@ -1,6 +1,7 @@
 // Dashboard registry. Dashboards are small (layout + bindings, no cell data) so the whole set
 // lives in one localStorage array, mirrored to disk at dashboards/<id>.json via /api/dashboards.
 import type { Agg } from './data.ts'
+import { queue } from '../shell/sync.ts'
 
 export type TileType = 'kpi' | 'bar' | 'line' | 'area' | 'pie' | 'table' | 'slicer'
 export type Tile = {
@@ -26,10 +27,12 @@ const save = (l: Dashboard[]) => localStorage.setItem(KEY, JSON.stringify(l))
 export const getDashboard = (id: string): Dashboard | undefined => loadDashboards().find((d) => d.id === id)
 
 function persist(d: Dashboard) {
+  queue('dashboard', d.id)
   if (!import.meta.env.DEV) return
   fetch('/api/dashboards', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dashboard: d }) }).catch(() => {})
 }
 function persistDelete(id: string) {
+  queue('dashboard', id, 'del')
   if (!import.meta.env.DEV) return
   fetch('/api/dashboards', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ del: id }) }).catch(() => {})
 }
