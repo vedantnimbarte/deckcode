@@ -9,6 +9,10 @@ import type { Tool } from './tools.ts'
 import { EmbedPicker } from '../shell/EmbedPicker.tsx'
 import { renderEmbedSVG, type EmbedSpec } from '../shell/embed.ts'
 import { fitRect, lerpCamera } from './camera.ts'
+import { TEMPLATES } from './templates.ts'
+import { boardToDeckMarkdown } from './boardToDeck.ts'
+import { upsertDeck } from '../deck/library.ts'
+import { parseDeck } from '../deck/parse.ts'
 
 const isField = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
 const NUDGE = 1
@@ -38,6 +42,9 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const [embedConfig, setEmbedConfig] = useState<string | null>(null)
   const [present, setPresent] = useState(false)
   const [presentIdx, setPresentIdx] = useState(0)
+  const [timerEnd, setTimerEnd] = useState<number | null>(null)
+  const [extrasOpen, setExtrasOpen] = useState(false)
+  const userId = useRef(uid()).current
   const presentRef = useRef(false); presentRef.current = present
   const frames = board.nodes.filter((n) => n.type === 'frame').sort((a, b) => ((a as { order?: number }).order ?? 0) - ((b as { order?: number }).order ?? 0))
   const [hist, setHist] = useState<{ past: AnyNode[][]; future: AnyNode[][] }>({ past: [], future: [] })
@@ -97,6 +104,11 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
     const w = worldAt(e.clientX, e.clientY)
     if (tool === 'sticky' || tool === 'text' || tool === 'shape' || tool === 'frame' || tool === 'embed') { gesture.current = startCreate(w); return }
     if (tool === 'image') { fileInput.current?.click(); setTool('select'); return }
+    if (tool === 'comment') { // vote tool
+      const on = hitTest(boardRef.current.nodes, w.x, w.y)
+      if (on) commit(boardRef.current.nodes.map((n) => n.id === on.id ? { ...n, votes: (n.votes || []).includes(userId) ? n.votes!.filter((v) => v !== userId) : [...(n.votes || []), userId] } : n))
+      return
+    }
     if (tool === 'pen') { gesture.current = { k: 'ink', pts: [w.x, w.y] }; setPenPts([w.x, w.y]); return }
     if (tool === 'connector') {
       const on = hitTest(boardRef.current.nodes, w.x, w.y)
@@ -233,6 +245,7 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
       else if (mod && e.key === ']') { e.preventDefault(); reorder(1) }
       else if (mod && e.key === '[') { e.preventDefault(); reorder(-1) }
       else if (e.key === 'Delete' || e.key === 'Backspace') { if (s.size) { e.preventDefault(); deleteSel() } }
+      else if (e.key === 'Tab' && s.size === 1) { e.preventDefault(); mindmapChild([...s][0]) }
       else if (e.key === 'Escape') { setSel(new Set()); setEditing(null); setTool('select') }
       else if (e.key.startsWith('Arrow') && s.size) { e.preventDefault(); const d = e.shiftKey ? 10 : NUDGE; const [dx, dy] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key] || [0, 0]; commit(boardRef.current.nodes.map((n) => s.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) }
       else if (!mod && e.key.length === 1) { const t = { v: 'select', h: 'hand', s: 'sticky', t: 'text', r: 'shape', i: 'image', p: 'pen', c: 'connector', f: 'frame', e: 'embed' }[e.key.toLowerCase()]; if (t) setTool(t as Tool) }
@@ -273,6 +286,34 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
     const dangling = (ep: Endpoint) => 'nodeId' in ep && s.has(ep.nodeId)
     commit(boardRef.current.nodes.filter((n) => !s.has(n.id) && !(n.type === 'connector' && (dangling(n.from) || dangling(n.to)))))
     setSel(new Set())
+  }
+
+  // Mind-map: spawn a child sticky to the right of `parentId` + a bound connector.
+  const mindmapChild = (parentId: string) => {
+    const p = nodeById(parentId); if (!p) return
+    const child: AnyNode = { id: uid(), type: 'sticky', x: p.x + p.w + 80, y: p.y, w: 160, h: 110, text: '', style: { fill: '--c-surface-card' } }
+    const link: AnyNode = { id: uid(), type: 'connector', x: 0, y: 0, w: 0, h: 0, from: { nodeId: parentId, anchor: 'right' }, to: { nodeId: child.id, anchor: 'left' }, routing: 'curved', arrow: { end: true }, style: { stroke: '--c-body', strokeWidth: 2 } }
+    commit([...boardRef.current.nodes, child, link]); setSel(new Set([child.id])); setEditing(child.id)
+  }
+  const addTemplate = (make: (o: XY) => AnyNode[]) => { const o = toWorld(camRef.current, size.w / 2, size.h / 2); commit([...boardRef.current.nodes, ...make(o)]); setExtrasOpen(false) }
+  // Grid-tidy the selection (or all non-connector nodes).
+  const tidy = () => {
+    const s = selRef.current
+    const pick = boardRef.current.nodes.filter((n) => (s.size ? s.has(n.id) : n.type !== 'connector' && n.type !== 'frame'))
+    if (!pick.length) return
+    const sorted = [...pick].sort((a, b) => a.y - b.y || a.x - b.x)
+    const cols = Math.ceil(Math.sqrt(sorted.length)), gap = 40
+    const cw = Math.max(...pick.map((n) => n.w)) + gap, ch = Math.max(...pick.map((n) => n.h)) + gap
+    const ox = Math.min(...pick.map((n) => n.x)), oy = Math.min(...pick.map((n) => n.y))
+    const pos = new Map(sorted.map((n, i) => [n.id, { x: ox + (i % cols) * cw, y: oy + Math.floor(i / cols) * ch }]))
+    commit(boardRef.current.nodes.map((n) => pos.has(n.id) ? { ...n, ...pos.get(n.id)! } : n))
+    setExtrasOpen(false)
+  }
+  const startTimer = () => { const m = window.prompt('Timer minutes', '5'); if (m && +m > 0) setTimerEnd(Date.now() + +m * 60000); setExtrasOpen(false) }
+  const toDeck = () => {
+    const md = boardToDeckMarkdown(boardRef.current); const id = `board-${boardRef.current.id}`
+    upsertDeck({ id, title: boardRef.current.name || 'Board', theme: 'dark-technical', slides: parseDeck(md).slides.length, source: md })
+    location.href = `?deck=${id}`
   }
 
   const onFile = async (file: File) => {
@@ -344,6 +385,18 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
         )
       })()}
 
+      {!present && (
+        <div className="bc-extras">
+          <div className="bc-extras-item">
+            <button className="bc-extras-btn" onClick={() => setExtrasOpen((o) => !o)}>Templates ▾</button>
+            {extrasOpen && <div className="bc-extras-menu">{TEMPLATES.map((t) => <button key={t.id} onClick={() => addTemplate(t.make)}>{t.name}</button>)}</div>}
+          </div>
+          <button className="bc-extras-btn" onClick={tidy} title="Tidy layout">Tidy</button>
+          <button className="bc-extras-btn" onClick={startTimer} title="Countdown timer">Timer</button>
+          <button className="bc-extras-btn" onClick={toDeck} title="Convert frames to a slide deck">To deck</button>
+        </div>
+      )}
+      {timerEnd && <TimerBadge end={timerEnd} onClose={() => setTimerEnd(null)} />}
       {!present && (
         <Toolbar tool={tool} setTool={setTool} shapeKind={shapeKind} setShapeKind={setShapeKind}
           onUndo={undo} onRedo={redo} canUndo={hist.past.length > 0} canRedo={hist.future.length > 0}
@@ -443,6 +496,14 @@ function Marquee({ a, b, cam }: { a: XY; b: XY; cam: Camera }) {
 function editorStyle(n: AnyNode & { text?: string }, cam: Camera): React.CSSProperties {
   const s = toScreen(cam, n.x, n.y)
   return { left: s.x, top: s.y, width: n.w * cam.zoom, height: n.h * cam.zoom, fontSize: (n.style?.fontSize || 15) * cam.zoom, textAlign: n.style?.align || 'left' }
+}
+
+function TimerBadge({ end, onClose }: { end: number; onClose: () => void }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(id) }, [])
+  const left = Math.max(0, Math.round((end - Date.now()) / 1000))
+  const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0')
+  return <div className={`bc-timer${left === 0 ? ' done' : ''}`}><span>{mm}:{ss}</span><button onClick={onClose}>×</button></div>
 }
 
 async function uploadImage(file: File): Promise<string | null> {
