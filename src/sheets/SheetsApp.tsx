@@ -20,6 +20,8 @@ export function SheetsApp() {
   const [importErr, setImportErr] = useState('')
   const saveTimer = useRef<ReturnType<typeof setTimeout>>()
   const fileInput = useRef<HTMLInputElement>(null)
+  const undoStack = useRef<Workbook[]>([])
+  const redoStack = useRef<Workbook[]>([])
 
   const refresh = () => setIndex(loadIndex())
   const open = (w: Workbook | undefined) => {
@@ -30,11 +32,38 @@ export function SheetsApp() {
 
   // Grid edits arrive as whole new workbooks; keep them local, persist debounced.
   const edit = (next: Workbook) => {
-    setWb(next)
+    setWb((prev) => {
+      if (prev) { undoStack.current.push(prev); if (undoStack.current.length > 50) undoStack.current.shift() }
+      redoStack.current.length = 0
+      return next
+    })
     clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => { saveWorkbook(next); refresh() }, 500)
   }
   useEffect(() => () => clearTimeout(saveTimer.current), [])
+
+  // Undo/redo is two arrays of Workbook references. Structural sharing means an undo level costs
+  // only the cells that actually changed, so 50 of them are nearly free — and paste and fill-drag
+  // are bulk destructive writes that need a way back.
+  const step = (from: React.MutableRefObject<Workbook[]>, to: React.MutableRefObject<Workbook[]>) => {
+    const prev = from.current.pop()
+    if (!prev) return
+    setWb((cur) => { if (cur) to.current.push(cur); return prev })
+    clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => { saveWorkbook(prev); refresh() }, 500)
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
+      const el = e.target as HTMLElement | null
+      if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName)) return // let the cell editor undo its own text
+      e.preventDefault()
+      if (e.shiftKey) step(redoStack, undoStack)
+      else step(undoStack, redoStack)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
 
   const createBlank = () => { const w = newWorkbook(); refresh(); open(w) }
   const doImport = async (file: File) => {

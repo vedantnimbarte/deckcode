@@ -43,6 +43,18 @@
 .sheet-find button:hover { border-color: var(--c-primary); color: var(--c-primary); }
 .sheet-find-x { margin-left: auto; }
 
+/* conditional-formatting rules bar */
+.sheet-rules { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--c-hairline); background: var(--c-surface-soft); }
+.sheet-rules > button { border: 1px solid var(--c-hairline); background: var(--c-canvas); border-radius: var(--c-r-sm); cursor: pointer; padding: 0.25rem 0.6rem; font: 500 0.78rem var(--c-sans); color: var(--c-body); }
+.sheet-rule { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.4rem; border: 1px solid var(--c-hairline); border-radius: var(--c-r-sm); background: var(--c-canvas); }
+.sheet-rule select, .sheet-rule input { border: 1px solid var(--c-hairline); border-radius: var(--c-r-sm); background: var(--c-canvas); font: 0.76rem var(--c-sans); color: var(--c-body); padding: 0.15rem 0.3rem; }
+.sheet-rule-range { width: 6.5rem; font-family: var(--c-mono) !important; }
+.sheet-rule-v { width: 4.5rem; }
+.sheet-rule .sheet-fill { width: 1rem; height: 1rem; border: 1px solid var(--c-hairline); border-radius: 3px; cursor: pointer; }
+.sheet-rule .sheet-fill.on { outline: 2px solid var(--c-primary); outline-offset: 1px; }
+.sheet-rule-x { border: none; background: none; cursor: pointer; color: var(--c-muted-soft); font-size: 0.9rem; padding: 0 0.15rem; }
+.sheet-rule-x:hover { color: #c0392b; }
+
 /* the grid itself */
 .sheet-scroll { flex: 1; min-height: 0; overflow: auto; outline: none; background: var(--c-canvas); }
 .sheet-inner { position: relative; }
@@ -68,6 +80,22 @@
 .sheet-cell.focus { box-shadow: inset 0 0 0 2px var(--c-primary); z-index: 1; background: var(--c-canvas); }
 .sheet-cell.err { color: #c0392b; }
 .sheet-editor { position: absolute; inset: 0; border: none; background: var(--c-canvas); outline: none; padding: 0 0.5rem; font: 0.84rem var(--c-mono); color: var(--c-ink); z-index: 2; }
+/* a value rendered from a neighbour's spilled array, not typed into this cell */
+.sheet-cell.spilled .sheet-val { color: var(--c-muted); }
+.sheet-cell.filling { background: color-mix(in srgb, var(--c-primary) 16%, transparent); }
+
+/* fill handle: the drag target at the focused cell's bottom-right corner */
+.sheet-fill-handle {
+  position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; z-index: 3;
+  background: var(--c-primary); border: 1px solid var(--c-canvas); cursor: crosshair;
+}
+
+/* Frozen panes. Rows are absolutely positioned inside .sheet-inner, so position:sticky cannot
+   apply to them; the frozen bands are overlays whose offset tracks the scroll position. */
+.sheet-frozen-rows, .sheet-frozen-cols { position: absolute; z-index: 2; background: var(--c-canvas); }
+.sheet-frozen-rows { left: 0; box-shadow: 0 1px 0 var(--c-primary); }
+.sheet-frozen-cols { box-shadow: 1px 0 0 var(--c-primary); overflow: hidden; }
+.sheet-frozen-cols .sheet-row { left: 0; }
 
 /* sheet tabs */
 .sheet-tabs { flex: none; display: flex; align-items: stretch; gap: 0.1rem; padding: 0 0.5rem; border-top: 1px solid var(--c-hairline); background: var(--c-surface-soft); overflow-x: auto; }

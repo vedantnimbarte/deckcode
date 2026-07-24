@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addr, cellDisplay, colToNum, getEngine, numToCol, isNumeric, type NumFmt, type Sheet, type Workbook } from './formula.ts'
-import { setCell, setFormat, mapSheet } from './store.ts'
+import { addr, cellDisplay, colToNum, getEngine, numToCol, isNumeric, type CellFormat, type NumFmt, type Sheet, type Workbook } from './formula.ts'
+import { setCell, setCells, setFormat, setFreeze, setCF, mapSheet } from './store.ts'
+import { cfFormat, newRule } from './condFormat.ts'
+import type { CondFormat, CondOp } from './types.ts'
+import { fillEntries } from './fill.ts'
+import { parseTSV, toHTML, toTSV } from './clipboard.ts'
 
 const ROW_H = 30
 const COL_W = 108
@@ -17,6 +21,10 @@ const NUM_FMTS: { id: NumFmt; label: string }[] = [
   { id: '2dp', label: '0.00' }, { id: 'usd', label: '$ USD' }, { id: 'pct', label: '% Percent' },
 ]
 const FILLS = ['', '#f5e9e2', '#e9efe6', '#eae6f0', '#f0ece0', '#e4e9f0']
+const OP_LABEL: Record<CondOp, string> = {
+  gt: 'greater than', lt: 'less than', eq: 'equals', ne: 'not equal', between: 'between',
+  contains: 'contains', empty: 'is empty', notempty: 'is not empty', formula: 'formula',
+}
 
 export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string; onChange: (wb: Workbook) => void }) {
   const sheet = wb.sheets.find((s) => s.id === sheetId)!
@@ -26,16 +34,20 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
   const [sel, setSel] = useState<Sel>({ ar: 0, ac: 0, fr: 0, fc: 0 })
   const [edit, setEdit] = useState<{ a1: string; text: string; src: 'grid' | 'bar' } | null>(null)
   const [scrollTop, setScrollTop] = useState(0)
+  const [scrollLeft, setScrollLeft] = useState(0)
   const [viewH, setViewH] = useState(600)
   const [filter, setFilter] = useState('')
   const [find, setFind] = useState<{ q: string; repl: string } | null>(null)
   const [resizing, setResizing] = useState<{ c: number; w: number } | null>(null)
+  const [dragFill, setDragFill] = useState<{ r: number; c: number } | null>(null)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const raf = useRef<number>()
 
   const cw = (c: number) => (resizing?.c === c ? resizing.w : sheet.colW?.[c] ?? COL_W)
   const colX = (c: number) => { let x = 0; for (let i = 0; i < c; i++) x += cw(i); return x }
   const totalW = colX(sheet.cols)
+  const freeze = sheet.freeze
   const startResize = (c: number, e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation()
     const startX = e.clientX, startW = cw(c)
@@ -52,26 +64,32 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
   useEffect(() => { const el = scroller.current; if (el) setViewH(el.clientHeight) }, [])
   const onScroll = () => {
     if (raf.current) cancelAnimationFrame(raf.current)
-    raf.current = requestAnimationFrame(() => setScrollTop(scroller.current?.scrollTop || 0))
+    raf.current = requestAnimationFrame(() => {
+      setScrollTop(scroller.current?.scrollTop || 0)
+      setScrollLeft(scroller.current?.scrollLeft || 0)
+    })
   }
 
-  // visual, non-destructive filter: hide rows whose active-column cell doesn't match.
+  // Visual, non-destructive filter. Rows are laid out by their position in `visible`, not by
+  // their absolute index — the old code kept each surviving row at its original `top`, which
+  // left holes in the grid wherever a row was filtered out.
   const activeCol = sel.fc
-  const hidden = useMemo(() => {
-    if (!filter.trim()) return null
-    const q = filter.toLowerCase()
-    const set = new Set<number>()
+  const visible = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    const out: number[] = []
     for (let r = 0; r < sheet.rows; r++) {
-      const disp = cellDisplay(ev, sheet, addr(activeCol, r)).toLowerCase()
-      if (r > 0 && !disp.includes(q)) set.add(r) // keep row 0 (header)
+      if (!q || r === 0 || cellDisplay(ev, sheet, addr(activeCol, r)).toLowerCase().includes(q)) out.push(r)
     }
-    return set
+    return out
   }, [filter, activeCol, sheet, ev])
+  const visualOf = useMemo(() => {
+    if (!filter.trim()) return (r: number) => r
+    const map = new Map(visible.map((r, i) => [r, i]))
+    return (r: number) => map.get(r) ?? 0
+  }, [visible, filter])
 
-  const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN)
-  const last = Math.min(sheet.rows, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN)
-  const rowsIdx: number[] = []
-  for (let r = first; r < last; r++) if (!hidden?.has(r)) rowsIdx.push(r)
+  const firstV = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN)
+  const lastV = Math.min(visible.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN)
 
   const commit = (a1: string, text: string) => onChange(setCell(wb, sheetId, a1, { v: text }))
   const move = (dr: number, dc: number, extend = false) =>
@@ -84,7 +102,7 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     })
   const ensureVisible = (r: number, c: number) => {
     const el = scroller.current; if (!el) return
-    const top = r * ROW_H, bottom = top + ROW_H
+    const top = visualOf(r) * ROW_H, bottom = top + ROW_H
     if (top < el.scrollTop) el.scrollTop = top
     else if (bottom > el.scrollTop + el.clientHeight - HEAD_H) el.scrollTop = bottom - el.clientHeight + HEAD_H
     const left = colX(c), right = left + cw(c)
@@ -103,14 +121,14 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
       if (cellDisplay(ev, sheet, addr(c, r)).toLowerCase().includes(needle)) { setSel({ ar: r, ac: c, fr: r, fc: c }); ensureVisible(r, c); return }
     }
   }
+  // One setCells write rather than one per hit — replace-all used to copy the whole cells
+  // record per replacement.
   const replaceAll = (q: string, repl: string) => {
     if (!q) return
-    let next = wb
-    let n = 0
-    for (const [a1, cell] of Object.entries(sheet.cells)) {
-      if (cell.v.includes(q)) { next = setCell(next, sheetId, a1, { v: cell.v.split(q).join(repl) }); n++ }
-    }
-    if (n) onChange(next)
+    const entries = Object.entries(sheet.cells)
+      .filter(([, cell]) => cell.v.includes(q))
+      .map(([a1, cell]) => [a1, { v: cell.v.split(q).join(repl) }] as [string, { v: string }])
+    if (entries.length) onChange(setCells(wb, sheetId, entries))
   }
 
   const startEdit = (seed?: string, src: 'grid' | 'bar' = 'grid') => {
@@ -127,6 +145,7 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (edit) return
     const k = e.key
+    const mod = e.ctrlKey || e.metaKey
     if (k === 'ArrowUp') { e.preventDefault(); move(-1, 0, e.shiftKey) }
     else if (k === 'ArrowDown') { e.preventDefault(); move(1, 0, e.shiftKey) }
     else if (k === 'ArrowLeft') { e.preventDefault(); move(0, -1, e.shiftKey) }
@@ -135,13 +154,77 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     else if (k === 'Enter') { e.preventDefault(); startEdit() }
     else if (k === 'F2') { e.preventDefault(); startEdit() }
     else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); clearSel() }
-    else if (k.length === 1 && !e.ctrlKey && !e.metaKey) { e.preventDefault(); startEdit(k) }
+    else if (k === 'Home') { e.preventDefault(); setSel({ ar: sel.fr, ac: 0, fr: sel.fr, fc: 0 }); ensureVisible(sel.fr, 0) }
+    else if (k.length === 1 && !mod) { e.preventDefault(); startEdit(k) }
   }
   const clearSel = () => {
     const R = rect(sel)
-    let next = wb
-    for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) next = setCell(next, sheetId, addr(c, r), { v: '' })
-    onChange(next)
+    const entries: [string, undefined][] = []
+    for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) entries.push([addr(c, r), undefined])
+    onChange(setCells(wb, sheetId, entries))
+  }
+
+  // ---- clipboard: TSV in text/plain, an HTML table in text/html — what every spreadsheet reads.
+  const selRows = (): string[][] => {
+    const R = rect(sel)
+    const out: string[][] = []
+    for (let r = R.r0; r <= R.r1; r++) {
+      const row: string[] = []
+      for (let c = R.c0; c <= R.c1; c++) row.push(cellDisplay(ev, sheet, addr(c, r)))
+      out.push(row)
+    }
+    return out
+  }
+  const onCopy = (e: React.ClipboardEvent, cut = false) => {
+    if (edit) return
+    const rows = selRows()
+    e.clipboardData.setData('text/plain', toTSV(rows))
+    e.clipboardData.setData('text/html', toHTML(rows))
+    e.preventDefault()
+    if (cut) clearSel()
+  }
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (edit) return
+    const text = e.clipboardData.getData('text/plain')
+    if (!text) return
+    e.preventDefault()
+    const rows = parseTSV(text)
+    const entries: [string, { v: string }][] = []
+    rows.forEach((row, dr) =>
+      row.forEach((v, dc) => entries.push([addr(sel.fc + dc, sel.fr + dr), { v }])),
+    )
+    if (!entries.length) return
+    onChange(setCells(wb, sheetId, entries))
+    setSel({ ar: sel.fr, ac: sel.fc, fr: sel.fr + rows.length - 1, fc: sel.fc + (rows[0]?.length ?? 1) - 1 })
+  }
+
+  // ---- fill handle: drag the selection's bottom-right corner
+  const beginFill = (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    const R = rect(sel)
+    const onMove = (ev: MouseEvent) => {
+      const box = scroller.current?.getBoundingClientRect()
+      if (!box) return
+      const y = ev.clientY - box.top + (scroller.current?.scrollTop ?? 0) - HEAD_H
+      const x = ev.clientX - box.left + (scroller.current?.scrollLeft ?? 0) - GUTTER
+      const vr = Math.max(0, Math.min(visible.length - 1, Math.floor(y / ROW_H)))
+      let c = 0
+      let acc = 0
+      while (c < sheet.cols - 1 && acc + cw(c) < x) { acc += cw(c); c++ }
+      setDragFill({ r: visible[vr] ?? R.r1, c })
+    }
+    const onUp = () => {
+      removeEventListener('mousemove', onMove); removeEventListener('mouseup', onUp)
+      setDragFill((d) => {
+        if (d) {
+          const dst = { c0: R.c0, r0: R.r0, c1: Math.max(R.c1, d.c), r1: Math.max(R.r1, d.r) }
+          const entries = fillEntries(sheet, R, dst)
+          if (entries.length) onChange(setCells(wb, sheetId, entries))
+        }
+        return null
+      })
+    }
+    addEventListener('mousemove', onMove); addEventListener('mouseup', onUp)
   }
 
   const selA1s = () => { const R = rect(sel); const out: string[] = []; for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) out.push(addr(c, r)); return out }
@@ -153,7 +236,7 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     // Sort the used rows below a header (row 0) by the active column, moving whole rows.
     const c = sel.fc
     const r0 = R.r0 === R.r1 ? 1 : R.r0 // no range → sort all data under header
-    const r1 = R.r0 === R.r1 ? lastUsedRow(sheet) : R.r1
+    const r1 = R.r0 === R.r1 ? ev.usedRange(sheetId).rows - 1 : R.r1
     const order: number[] = []
     for (let r = r0; r <= r1; r++) order.push(r)
     order.sort((a, b) => cmpCells(cellDisplay(ev, sheet, addr(c, a)), cellDisplay(ev, sheet, addr(c, b))) * dir)
@@ -165,6 +248,71 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
       return { ...s, cells }
     }))
   }
+
+  const addRule = () => {
+    const R = rect(sel)
+    const range = `${addr(R.c0, R.r0)}:${addr(R.c1, R.r1)}`
+    onChange(setCF(wb, sheetId, [...(sheet.cf ?? []), newRule(range)]))
+  }
+  const patchRule = (id: string, patch: Partial<CondFormat>) =>
+    onChange(setCF(wb, sheetId, (sheet.cf ?? []).map((r) => (r.id === id ? { ...r, ...patch } : r))))
+  const dropRule = (id: string) => onChange(setCF(wb, sheetId, (sheet.cf ?? []).filter((r) => r.id !== id)))
+
+  const toggleFreeze = () => {
+    const R = rect(sel)
+    const next = { rows: R.r1 + 1, cols: R.c1 + 1 }
+    const same = freeze?.rows === next.rows && freeze?.cols === next.cols
+    onChange(setFreeze(wb, sheetId, same ? { rows: 0, cols: 0 } : next))
+  }
+
+  // One cell, shared by the normal flow and the frozen overlays so there is a single renderer.
+  const CellBox = ({ r, c }: { r: number; c: number }) => {
+    const a1 = addr(c, r)
+    const cell = sheet.cells[a1]
+    const editing = edit?.a1 === a1
+    const disp = editing ? '' : cellDisplay(ev, sheet, a1)
+    const numeric = !!disp && (cell?.v.startsWith('=') || !cell ? isNumeric(String(disp).replace(/[$,%\s]/g, '')) : isNumeric(cell.v))
+    // Conditional rules sit under the cell's own format, so an explicit user choice always wins.
+    const cf = cfFormat(sheet, c, r, disp)
+    const f: CellFormat | undefined = cf || cell?.f ? { ...cf, ...cell?.f } : undefined
+    const align = f?.a || (numeric ? 'r' : 'l')
+    const err = disp.startsWith('#') && (disp.endsWith('!') || disp.endsWith('?') || disp === '#N/A')
+    const inFill = dragFill && c >= rect(sel).c0 && c <= Math.max(rect(sel).c1, dragFill.c) && r >= rect(sel).r0 && r <= Math.max(rect(sel).r1, dragFill.r)
+    const isFocus = sel.fr === r && sel.fc === c
+    return (
+      <div
+        className={`sheet-cell${inRect(sel, r, c) ? ' sel' : ''}${isFocus ? ' focus' : ''}${err ? ' err' : ''}${inFill ? ' filling' : ''}${ev.isSpilled(sheet.name, a1) ? ' spilled' : ''}`}
+        style={{ width: cw(c), textAlign: align === 'r' ? 'right' : align === 'c' ? 'center' : 'left', fontWeight: f?.b ? 600 : undefined, fontStyle: f?.i ? 'italic' : undefined, background: f?.fill, color: f?.color }}
+        onMouseDown={(e) => { scroller.current?.focus(); if (edit && edit.a1 !== a1) endEdit(true); if (e.shiftKey) setSel((s) => ({ ...s, fr: r, fc: c })); else setSel({ ar: r, ac: c, fr: r, fc: c }) }}
+        onDoubleClick={() => { setSel({ ar: r, ac: c, fr: r, fc: c }); setEdit({ a1, text: cell?.v ?? '', src: 'grid' }) }}
+      >
+        {editing ? (
+          <input
+            autoFocus={edit.src === 'grid'}
+            className="sheet-editor"
+            value={edit.text}
+            onChange={(e) => setEdit((p) => (p ? { ...p, text: e.target.value } : p))}
+            onBlur={() => endEdit(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); endEdit(true, 1, 0) }
+              else if (e.key === 'Tab') { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1) }
+              else if (e.key === 'Escape') { e.preventDefault(); endEdit(false) }
+            }}
+          />
+        ) : (
+          <span className="sheet-val">{disp}</span>
+        )}
+        {isFocus && !editing && <span className="sheet-fill-handle" onMouseDown={beginFill} />}
+      </div>
+    )
+  }
+
+  const Row = ({ r, top }: { r: number; top: number }) => (
+    <div className="sheet-row" style={{ top, height: ROW_H }}>
+      <div className={`sheet-rowhead${r >= rect(sel).r0 && r <= rect(sel).r1 ? ' on' : ''}`} style={{ width: GUTTER }}>{r + 1}</div>
+      {Array.from({ length: sheet.cols }, (_, c) => <CellBox key={c} r={r} c={c} />)}
+    </div>
+  )
 
   return (
     <div className="sheet-grid-wrap">
@@ -189,7 +337,37 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
         filter={filter}
         onFilter={setFilter}
         onFind={() => setFind((f) => (f ? null : { q: '', repl: '' }))}
+        frozen={!!(freeze?.rows || freeze?.cols)}
+        onFreeze={toggleFreeze}
+        rules={sheet.cf?.length ?? 0}
+        onRules={() => setRulesOpen((o) => !o)}
       />
+      {rulesOpen && (
+        <div className="sheet-rules">
+          <button onClick={addRule}>+ Rule for {addr(rect(sel).c0, rect(sel).r0)}:{addr(rect(sel).c1, rect(sel).r1)}</button>
+          {(sheet.cf ?? []).map((r) => (
+            <span key={r.id} className="sheet-rule">
+              <input className="sheet-rule-range" value={r.range} onChange={(e) => patchRule(r.id, { range: e.target.value })} />
+              <select value={r.when.op} onChange={(e) => patchRule(r.id, { when: { ...r.when, op: e.target.value as CondOp } })}>
+                {(['gt', 'lt', 'eq', 'ne', 'between', 'contains', 'empty', 'notempty'] as CondOp[]).map((op) => (
+                  <option key={op} value={op}>{OP_LABEL[op]}</option>
+                ))}
+              </select>
+              {!['empty', 'notempty'].includes(r.when.op) && (
+                <input className="sheet-rule-v" value={r.when.v ?? ''} onChange={(e) => patchRule(r.id, { when: { ...r.when, v: e.target.value } })} />
+              )}
+              {r.when.op === 'between' && (
+                <input className="sheet-rule-v" value={r.when.v2 ?? ''} onChange={(e) => patchRule(r.id, { when: { ...r.when, v2: e.target.value } })} />
+              )}
+              {FILLS.filter(Boolean).map((f) => (
+                <button key={f} className={`sheet-fill${r.then.fill === f ? ' on' : ''}`} style={{ background: f }} onClick={() => patchRule(r.id, { then: { ...r.then, fill: f } })} title="Fill" />
+              ))}
+              <button className="sheet-rule-x" onClick={() => dropRule(r.id)} title="Delete rule">×</button>
+            </span>
+          ))}
+          <button className="sheet-find-x" onClick={() => setRulesOpen(false)}>×</button>
+        </div>
+      )}
       {find && (
         <div className="sheet-find">
           <input autoFocus placeholder="Find" value={find.q} onChange={(e) => setFind({ ...find, q: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') findNext(find.q); if (e.key === 'Escape') setFind(null) }} />
@@ -199,8 +377,8 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
           <button className="sheet-find-x" onClick={() => setFind(null)}>×</button>
         </div>
       )}
-      <div className="sheet-scroll" ref={scroller} tabIndex={0} onScroll={onScroll} onKeyDown={onKeyDown}>
-        <div className="sheet-inner" style={{ width: GUTTER + totalW, height: HEAD_H + sheet.rows * ROW_H }}>
+      <div className="sheet-scroll" ref={scroller} tabIndex={0} onScroll={onScroll} onKeyDown={onKeyDown} onCopy={onCopy} onCut={(e) => onCopy(e, true)} onPaste={onPaste}>
+        <div className="sheet-inner" style={{ width: GUTTER + totalW, height: HEAD_H + visible.length * ROW_H }}>
           {/* header */}
           <div className="sheet-head-row" style={{ height: HEAD_H }}>
             <div className="sheet-corner" style={{ width: GUTTER }} />
@@ -211,54 +389,34 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
               </div>
             ))}
           </div>
-          {/* rows */}
-          {rowsIdx.map((r) => (
-            <div key={r} className="sheet-row" style={{ top: HEAD_H + r * ROW_H, height: ROW_H }}>
-              <div className={`sheet-rowhead${r >= rect(sel).r0 && r <= rect(sel).r1 ? ' on' : ''}`} style={{ width: GUTTER }}>{r + 1}</div>
-              {Array.from({ length: sheet.cols }, (_, c) => {
-                const a1 = addr(c, r)
-                const cell = sheet.cells[a1]
-                const editing = edit?.a1 === a1
-                const disp = editing ? '' : cellDisplay(ev, sheet, a1)
-                const numeric = !!cell && (cell.v.startsWith('=') ? isNumeric(String(disp).replace(/[$,%\s]/g, '')) : isNumeric(cell.v))
-                const align = cell?.f?.a || (numeric ? 'r' : 'l')
-                const err = disp.startsWith('#') && disp.endsWith('!')
-                return (
-                  <div
-                    key={c}
-                    className={`sheet-cell${inRect(sel, r, c) ? ' sel' : ''}${sel.fr === r && sel.fc === c ? ' focus' : ''}${err ? ' err' : ''}`}
-                    style={{ width: cw(c), textAlign: align === 'r' ? 'right' : align === 'c' ? 'center' : 'left', fontWeight: cell?.f?.b ? 600 : undefined, fontStyle: cell?.f?.i ? 'italic' : undefined, background: cell?.f?.fill, color: cell?.f?.color }}
-                    onMouseDown={(e) => { scroller.current?.focus(); if (edit && edit.a1 !== a1) endEdit(true); if (e.shiftKey) setSel((s) => ({ ...s, fr: r, fc: c })); else setSel({ ar: r, ac: c, fr: r, fc: c }) }}
-                    onDoubleClick={() => { setSel({ ar: r, ac: c, fr: r, fc: c }); setEdit({ a1, text: cell?.v ?? '', src: 'grid' }) }}
-                  >
-                    {editing ? (
-                      <input
-                        autoFocus={edit.src === 'grid'}
-                        className="sheet-editor"
-                        value={edit.text}
-                        onChange={(e) => setEdit((p) => (p ? { ...p, text: e.target.value } : p))}
-                        onBlur={() => endEdit(true)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') { e.preventDefault(); endEdit(true, 1, 0) }
-                          else if (e.key === 'Tab') { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1) }
-                          else if (e.key === 'Escape') { e.preventDefault(); endEdit(false) }
-                        }}
-                      />
-                    ) : (
-                      <span className="sheet-val">{disp}</span>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+          {/* rows, laid out by visual position so a filter leaves no gaps */}
+          {visible.slice(firstV, lastV).map((r, i) => (
+            <Row key={r} r={r} top={HEAD_H + (firstV + i) * ROW_H} />
           ))}
+
+          {/* Frozen panes. Rows here are absolutely positioned, so `position: sticky` cannot
+              apply; instead the frozen bands are overlays offset by the current scroll. */}
+          {!!freeze?.rows && (
+            <div className="sheet-frozen-rows" style={{ top: HEAD_H + scrollTop, width: GUTTER + totalW }}>
+              {visible.slice(0, freeze.rows).map((r, i) => <Row key={r} r={r} top={i * ROW_H} />)}
+            </div>
+          )}
+          {!!freeze?.cols && (
+            <div className="sheet-frozen-cols" style={{ left: scrollLeft, top: HEAD_H, width: GUTTER + colX(freeze.cols) }}>
+              {visible.slice(firstV, lastV).map((r, i) => (
+                <div key={r} className="sheet-row" style={{ top: (firstV + i) * ROW_H, height: ROW_H }}>
+                  <div className={`sheet-rowhead${r >= rect(sel).r0 && r <= rect(sel).r1 ? ' on' : ''}`} style={{ width: GUTTER }}>{r + 1}</div>
+                  {Array.from({ length: freeze.cols }, (_, c) => <CellBox key={c} r={r} c={c} />)}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
   )
 }
 
-const lastUsedRow = (s: Sheet) => Object.keys(s.cells).reduce((m, k) => Math.max(m, Number(/\d+/.exec(k)![0]) - 1), 0)
 function cmpCells(a: string, b: string): number {
   const na = Number(a), nb = Number(b)
   if (a !== '' && b !== '' && !Number.isNaN(na) && !Number.isNaN(nb)) return na - nb
@@ -287,11 +445,14 @@ function FormulaBar({ raw, editing, onChange, onCommit, onFocusInput, ...p }: { 
 // ---- toolbar ----
 function Toolbar({
   fmt, onBold, onItalic, onAlign, onNum, onFill, onSort, onAddRows, onAddCols, filter, onFilter, onFind,
+  frozen, onFreeze, rules, onRules,
 }: {
   fmt?: Sheet['cells'][string]['f']
   onBold: () => void; onItalic: () => void; onAlign: (a: 'l' | 'c' | 'r') => void; onNum: (n: NumFmt) => void
   onFill: (hex: string) => void; onSort: (dir: 1 | -1) => void; onAddRows: () => void; onAddCols: () => void
   filter: string; onFilter: (v: string) => void; onFind: () => void
+  frozen: boolean; onFreeze: () => void
+  rules: number; onRules: () => void
 }) {
   return (
     <div className="sheet-toolbar">
@@ -313,6 +474,8 @@ function Toolbar({
       <span className="sheet-tsep" />
       <button onClick={() => onSort(1)} title="Sort ascending">A→Z</button>
       <button onClick={() => onSort(-1)} title="Sort descending">Z→A</button>
+      <button className={frozen ? 'on' : ''} onClick={onFreeze} title="Freeze up to the selection">Freeze</button>
+      <button className={rules ? 'on' : ''} onClick={onRules} title="Conditional formatting">Rules{rules ? ` (${rules})` : ''}</button>
       <span className="sheet-tsep" />
       <button onClick={onAddRows} title="Add 50 rows">+ Rows</button>
       <button onClick={onAddCols} title="Add 10 columns">+ Cols</button>
