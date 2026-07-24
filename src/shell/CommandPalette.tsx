@@ -6,6 +6,7 @@ import { newDoc } from '../docs/store.ts'
 import { newWorkbook } from '../sheets/store.ts'
 import { newDashboard } from '../dash/store.ts'
 import { newBoard } from '../boards/store.ts'
+import { debouncedSearch } from './search.ts'
 import { go, KIND_LABEL, listAll, search, type Item } from './registry.ts'
 
 type Action = { id: string; label: string; icon: Parameters<typeof Icon>[0]['name']; run: () => void }
@@ -35,11 +36,20 @@ export function CommandPalette() {
   useEffect(() => { if (open) { setQ(''); setI(0); requestAnimationFrame(() => inputRef.current?.focus()) } }, [open])
 
   const items = useMemo(() => listAll(), [open])
-  const results = useMemo(() => (q.trim() ? search(q, items) : items.slice(0, 8)), [q, items])
+  // Local title search stays instant, synchronous and offline-capable, and stays FIRST. It is
+  // now capped — it used to render every match with no limit.
+  const results = useMemo(() => (q.trim() ? search(q, items).slice(0, 60) : items.slice(0, 8)), [q, items])
+  // Server results (matches on text inside a document) merge in below, deduped against them.
+  const [deep, setDeep] = useState<Item[]>([])
+  const runDeep = useMemo(() => debouncedSearch(), [])
+  useEffect(() => { runDeep(q, setDeep) }, [q, runDeep])
+  const seen = new Set(results.map((r) => `${r.kind}:${r.id}`))
+  const extra = deep.filter((d) => !seen.has(`${d.kind}:${d.id}`))
   const actions = useMemo(() => (q.trim() ? ACTIONS.filter((a) => a.label.toLowerCase().includes(q.toLowerCase())) : ACTIONS), [q])
   const rows: ({ type: 'action'; a: Action } | { type: 'item'; it: Item })[] = [
     ...actions.map((a) => ({ type: 'action' as const, a })),
     ...results.map((it) => ({ type: 'item' as const, it })),
+    ...extra.map((it) => ({ type: 'item' as const, it })),
   ]
   const clampedI = Math.min(i, Math.max(0, rows.length - 1))
 
