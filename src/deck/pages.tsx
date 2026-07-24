@@ -1,15 +1,16 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { parseDeck } from './parse.ts'
 import { Icon } from './icons.tsx'
 import { PageHead, getUser } from './Shell.tsx'
 import { openDeck, newDeck, starterSource } from './Library.tsx'
 import { applyUi, getUiPref, type UiPref } from './ui-theme.ts'
 import {
-  DeckRecord, loadDecks, upsertDeck, loadFolders, saveFolders, THEME_META,
+  DeckRecord, loadDecks, upsertDeck, loadFolders, saveFolders, THEME_META, editedLabel,
 } from './library.ts'
 import { ContentCollection, useContent } from '../shell/Collection.tsx'
 import { setFolder as setItemFolder, KIND_LABEL } from '../shell/registry.ts'
 import { downloadBackup, importAll } from '../shell/backup.ts'
+import { listShared, ROLE_LABEL, type SharedItem } from '../shell/teams.ts'
 
 type Go = (v: 'dashboard' | 'ai' | 'library' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing') => void
 
@@ -211,34 +212,48 @@ export function Folders() {
   )
 }
 
-// ---------- Shared with me (designed mock) ----------
-const SHARED = [
-  { title: 'Q3 Platform Review', owner: 'Ana Okonkwo', theme: 'dark-technical', when: '2 days ago', role: 'Can edit' },
-  { title: 'Design System 2.0', owner: 'Marco Reyes', theme: 'light-editorial', when: 'last week', role: 'Can view' },
-  { title: 'Onboarding Redesign', owner: 'Priya Nair', theme: 'anthropic', when: 'last week', role: 'Can comment' },
-  { title: 'Infra Postmortem', owner: 'Sam Bailey', theme: 'dark-technical', when: '3 weeks ago', role: 'Can view' },
-]
+// ---------- Shared with me (real rows) ----------
+// This page was four hardcoded objects with fabricated owners. It now lists content other people
+// have actually shared, and its three role labels are the same vocabulary content_acl stores.
 export function Shared() {
+  const [items, setItems] = useState<SharedItem[] | null>(null)
+  useEffect(() => { void listShared().then(setItems).catch(() => setItems([])) }, [])
+
+  if (items === null) return <div className="page"><PageHead eyebrow="" title="Shared with me" /></div>
+  if (!items.length)
+    return (
+      <div className="page">
+        <PageHead eyebrow="nothing yet" title="Shared with me" />
+        <p className="db-hint">
+          When someone shares a deck, doc, sheet, dashboard or board with you — or adds you to a team —
+          it appears here.
+        </p>
+      </div>
+    )
+
   return (
     <div className="page">
-      <PageHead eyebrow={`${SHARED.length} decks`} title="Shared with me" />
+      <PageHead eyebrow={`${items.length} item${items.length === 1 ? '' : 's'}`} title="Shared with me" />
       <ul className="lib-grid">
-        {SHARED.map((s) => {
-          const meta = THEME_META[s.theme] || THEME_META.anthropic
+        {items.map((s) => {
+          const meta = THEME_META.anthropic
           return (
-            <li key={s.title} className="lib-cell">
-              <div className="lib-card shared-card">
-                <span className={`lib-cover${meta.dark ? ' on-dark' : ''}`} style={{ background: meta.bg }} aria-hidden="true">
+            <li key={s.id} className="lib-cell">
+              <a className="lib-card shared-card" href={hrefFor(s)}>
+                <span className="lib-cover" style={{ background: meta.bg }} aria-hidden="true">
                   <span className="lib-fold" />
-                  <span className="lib-cover-title">{s.title}</span>
-                  <span className="lib-cover-theme">{meta.name}</span>
+                  <span className="lib-cover-title">{s.title || 'Untitled'}</span>
+                  <span className="lib-cover-theme">{KIND_LABEL[s.kind]}</span>
                 </span>
                 <span className="lib-card-body">
-                  <span className="lib-card-title">{s.title}</span>
-                  <span className="shared-by"><span className="shared-avatar">{s.owner.split(' ').map((w) => w[0]).join('')}</span>{s.owner} · {s.when}</span>
+                  <span className="lib-card-title">{s.title || 'Untitled'}</span>
+                  <span className="shared-by">
+                    <span className="shared-avatar">{initials(s.owner)}</span>
+                    {s.owner} · {editedLabel(new Date(s.updated).getTime())}
+                  </span>
                 </span>
-                <span className="shared-role">{s.role}</span>
-              </div>
+                <span className="shared-role">{ROLE_LABEL[s.role]}</span>
+              </a>
             </li>
           )
         })}
@@ -246,6 +261,14 @@ export function Shared() {
     </div>
   )
 }
+
+const initials = (name: string) => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?'
+const hrefFor = (s: SharedItem): string =>
+  s.kind === 'deck' ? `?deck=${s.id}`
+  : s.kind === 'doc' ? `?view=docs&doc=${s.id}`
+  : s.kind === 'sheet' ? `?view=sheets&wb=${s.id}`
+  : s.kind === 'dashboard' ? `?view=dashboards&dash=${s.id}`
+  : `?view=boards&board=${s.id}`
 
 // ---------- Settings (real prefs) ----------
 const THEMES = [
