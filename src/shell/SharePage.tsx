@@ -11,6 +11,8 @@ import { readTable } from '../dash/data.ts'
 import { TileChart } from '../dash/charts.tsx'
 import { docTitle, type DocRecord } from '../docs/store.ts'
 import type { Dashboard } from '../dash/store.ts'
+import { boardToSVG } from '../boards/render.ts'
+import type { Board } from '../boards/types.ts'
 import { readShare, type SharePayload } from './share.ts'
 
 export function SharePage() {
@@ -30,7 +32,17 @@ export function SharePage() {
 function render(p: SharePayload) {
   if (p.k === 'doc') return <ShareDoc doc={p.doc} />
   if (p.k === 'sheet') return <ShareSheet wb={p.wb} />
+  if (p.k === 'board') return <ShareBoard board={p.board} embeds={p.embeds} />
   return <ShareDashboard db={p.db} wb={p.wb} />
+}
+
+function ShareBoard({ board, embeds }: { board: Board; embeds: Record<string, string> }) {
+  return (
+    <div className="share-board">
+      <h1 className="page-title" style={{ marginBottom: '1rem' }}>{board.name}</h1>
+      <div className="share-board-canvas" dangerouslySetInnerHTML={{ __html: boardToSVG(board, embeds) }} />
+    </div>
+  )
 }
 
 function ShareDoc({ doc }: { doc: DocRecord }) {

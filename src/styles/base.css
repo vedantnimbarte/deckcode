@@ -482,11 +482,12 @@ kbd { font: 0.72rem var(--c-mono); background: var(--c-surface-card); border: 1p
 .shell-link:hover svg { color: var(--c-body); }
 .shell-link.on { background: color-mix(in oklab, var(--c-primary) 12%, transparent); color: var(--c-primary-active); }
 .shell-link.on svg { color: var(--c-primary); }
-.shell-avatar {
-  margin-top: auto; display: grid; place-items: center; width: 32px; height: 32px; flex: none;
-  padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-  background: var(--c-primary); color: var(--c-on-primary); font: 600 0.72rem var(--c-sans);
-}
+/* Account block: the avatar is the whole trigger now — name, plan and caret moved
+   into the popover, which is the only place with room for them. */
+.shell-user-wrap { position: relative; margin-top: auto; padding-top: 0.6rem; border-top: 1px solid var(--c-hairline); display: flex; justify-content: center; }
+.shell-user { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--c-r-md); background: transparent; cursor: pointer; }
+.shell-user:hover, .shell-user.on { background: var(--c-surface-card); }
+.shell-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--c-primary); color: var(--c-on-primary); font: 600 0.72rem var(--c-sans); }
 .shell-main { flex: 1; min-width: 0; overflow-y: auto; }
 
 /* page frame + head */
@@ -617,14 +618,17 @@ kbd { font: 0.72rem var(--c-mono); background: var(--c-surface-card); border: 1p
 }
 @media (prefers-reduced-motion: reduce) { .action-card, .shell-link { transition: none; } .action-card:hover { transform: none; } }
 
-/* responsive: the rail lies down into a top strip on phones.
+/* responsive: the rail lies down into a top strip on phones. The 900px icon-rail
+   breakpoint is gone — the rail is icon-only at every width now.
    ponytail: strip tooltips still open to the right, where they can cover the next
    icon — harmless today because touch pointers never open one. Give Tooltip a
    side="bottom" here if a narrow non-touch viewport ever matters. */
 @media (max-width: 560px) {
   .shell { flex-direction: column; }
   .shell-nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--c-hairline); padding: 0.4rem; }
-  .shell-brand, .shell-avatar { display: none; }
+  .shell-brand { display: none; }
+  /* keep the account button reachable — it is the only way to sign out */
+  .shell-user-wrap { margin: 0 0 0 auto; padding: 0; border-top: 0; align-self: center; }
   .shell-links { flex-direction: row; overflow-y: visible; }
   .shell-link.gap { margin-top: 0; margin-left: 0.55rem; }
 }

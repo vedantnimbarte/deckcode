@@ -18,7 +18,10 @@ export const TOOLBAR: ToolDef[] = [
   { tool: 'shape', icon: 'square', label: 'Shape', key: 'R' },
   { tool: 'pen', icon: 'pen', label: 'Pen', key: 'P' },
   { tool: 'connector', icon: 'arrow', label: 'Connector', key: 'C' },
+  { tool: 'frame', icon: 'frame', label: 'Frame', key: 'F' },
   { tool: 'image', icon: 'image', label: 'Image', key: 'I' },
+  { tool: 'embed', icon: 'chart', label: 'Chart from sheet', key: 'E' },
+  { tool: 'comment', icon: 'vote', label: 'Vote', key: undefined },
 ]
 
 // Editorial fill swatches (token names → resolveColor). '' = no fill.

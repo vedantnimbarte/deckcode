@@ -8,8 +8,10 @@ import { DashApp } from '../dash/DashApp.tsx'
 import { BoardsApp } from '../boards/BoardsApp.tsx'
 import { CommandPalette } from '../shell/CommandPalette.tsx'
 import { Tooltip } from '../shell/Tooltip.tsx'
+import { UserMenu } from '../shell/UserMenu.tsx'
 
-export const USER = { name: 'Vedant Nimbarte', email: 'nimbartevedant@gmail.com', plan: 'Free' }
+// Signed-in user comes from the session — re-exported so pages keep a single import site.
+export { getUser } from '../auth/session.ts'
 
 type View = 'dashboard' | 'ai' | 'library' | 'docs' | 'sheets' | 'dashboards' | 'boards' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing'
 
@@ -88,13 +90,8 @@ export function Shell({ initialView }: { initialView: string }) {
             </Tooltip>
           ))}
         </nav>
-        {/* Explicit aria-label: the visible chip can lean on a dot separator, the
-            announced name shouldn't, and it has to say where the click goes. */}
-        <Tooltip label={`${USER.name} · ${USER.plan} plan`} side="right">
-          <button className="shell-avatar" onClick={() => go('billing')} aria-label={`${USER.name}, ${USER.plan} plan. Open billing`}>
-            {USER.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}
-          </button>
-        </Tooltip>
+        {/* Account popover owns its own trigger + tooltip — see shell/UserMenu.tsx. */}
+        <UserMenu go={go} />
       </aside>
       <main className="shell-main">
         <Page go={go} />

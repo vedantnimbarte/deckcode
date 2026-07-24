@@ -6,6 +6,15 @@ import { bbox, unionBBox, hitTest, hitConnector, nearestAnchor, endpointXY, conn
 import type { Endpoint } from './types.ts'
 import { Toolbar } from './Toolbar.tsx'
 import type { Tool } from './tools.ts'
+import { EmbedPicker } from '../shell/EmbedPicker.tsx'
+import { renderEmbedSVG, type EmbedSpec } from '../shell/embed.ts'
+import { fitRect, lerpCamera } from './camera.ts'
+import { TEMPLATES } from './templates.ts'
+import { boardToDeckMarkdown } from './boardToDeck.ts'
+import { upsertDeck } from '../deck/library.ts'
+import { parseDeck } from '../deck/parse.ts'
+import { connectBoard, makeMe, type Collab } from './collab.ts'
+import type { Presence } from './types.ts'
 
 const isField = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
 const NUDGE = 1
@@ -32,6 +41,14 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const [guides, setGuides] = useState<{ vx: number[]; hy: number[] }>({ vx: [], hy: [] })
   const [penPts, setPenPts] = useState<number[] | null>(null)
   const [connectDraft, setConnectDraft] = useState<{ a: XY; b: XY } | null>(null)
+  const [embedConfig, setEmbedConfig] = useState<string | null>(null)
+  const [present, setPresent] = useState(false)
+  const [presentIdx, setPresentIdx] = useState(0)
+  const [timerEnd, setTimerEnd] = useState<number | null>(null)
+  const [extrasOpen, setExtrasOpen] = useState(false)
+  const userId = useRef(uid()).current
+  const presentRef = useRef(false); presentRef.current = present
+  const frames = board.nodes.filter((n) => n.type === 'frame').sort((a, b) => ((a as { order?: number }).order ?? 0) - ((b as { order?: number }).order ?? 0))
   const [hist, setHist] = useState<{ past: AnyNode[][]; future: AnyNode[][] }>({ past: [], future: [] })
 
   const wrap = useRef<HTMLDivElement>(null)
@@ -42,6 +59,22 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const boardRef = useRef(board); boardRef.current = board
   const camRef = useRef(cam); camRef.current = cam
   const selRef = useRef(sel); selRef.current = sel
+  const onChangeRef = useRef(onChange); onChangeRef.current = onChange
+  const collab = useRef<Collab | null>(null)
+  const [presence, setPresence] = useState<Presence[]>([])
+  const cursorAt = useRef(0)
+
+  // Live multiplayer (only if VITE_COLLAB_URL is set; otherwise solo).
+  useEffect(() => {
+    const c = connectBoard(board.id, makeMe())
+    collab.current = c
+    if (c) {
+      c.seed(boardRef.current.nodes)
+      c.onNodes((nodes) => onChangeRef.current({ ...boardRef.current, nodes }))
+      c.onPresence(setPresence)
+    }
+    return () => { c?.destroy(); collab.current = null; setPresence([]) }
+  }, [board.id])
 
   useEffect(() => {
     const el = wrap.current; if (!el) return
@@ -51,7 +84,7 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   }, [])
 
   // --- mutation + history ---
-  const setNodes = (nodes: AnyNode[]) => onChange({ ...boardRef.current, nodes })
+  const setNodes = (nodes: AnyNode[]) => { onChangeRef.current({ ...boardRef.current, nodes }); collab.current?.push(nodes) }
   const record = (before: AnyNode[]) => setHist((h) => ({ past: [...h.past.slice(-49), before], future: [] }))
   const commit = (nodes: AnyNode[]) => { record(boardRef.current.nodes); setNodes(nodes) }
   const undo = () => setHist((h) => { if (!h.past.length) return h; const before = h.past[h.past.length - 1]; setNodes(before); return { past: h.past.slice(0, -1), future: [boardRef.current.nodes, ...h.future] } })
@@ -73,6 +106,12 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
       setNodes([...before, { id, type: 'shape', shape: shapeKind, x: w.x, y: w.y, w: 4, h: 4, style: { fill: '--c-surface-card', stroke: '--c-body' } }])
       return { k: 'create', id, start: w, before }
     }
+    if (tool === 'frame') {
+      const before = boardRef.current.nodes
+      setNodes([...before, { id, type: 'frame', title: 'Frame', x: w.x, y: w.y, w: 4, h: 4 }])
+      return { k: 'create', id, start: w, before }
+    }
+    if (tool === 'embed') { create({ id, type: 'embed', x: w.x - 160, y: w.y - 110, w: 320, h: 220, spec: {} as EmbedSpec }); setEmbedConfig(id); return null }
     return null
   }
 
@@ -81,8 +120,13 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
     if (e.button === 1 || space.current || tool === 'hand') { gesture.current = { k: 'pan', lx: e.clientX, ly: e.clientY }; return }
     if (e.button !== 0) return
     const w = worldAt(e.clientX, e.clientY)
-    if (tool === 'sticky' || tool === 'text' || tool === 'shape') { gesture.current = startCreate(w); return }
+    if (tool === 'sticky' || tool === 'text' || tool === 'shape' || tool === 'frame' || tool === 'embed') { gesture.current = startCreate(w); return }
     if (tool === 'image') { fileInput.current?.click(); setTool('select'); return }
+    if (tool === 'comment') { // vote tool
+      const on = hitTest(boardRef.current.nodes, w.x, w.y)
+      if (on) commit(boardRef.current.nodes.map((n) => n.id === on.id ? { ...n, votes: (n.votes || []).includes(userId) ? n.votes!.filter((v) => v !== userId) : [...(n.votes || []), userId] } : n))
+      return
+    }
     if (tool === 'pen') { gesture.current = { k: 'ink', pts: [w.x, w.y] }; setPenPts([w.x, w.y]); return }
     if (tool === 'connector') {
       const on = hitTest(boardRef.current.nodes, w.x, w.y)
@@ -155,7 +199,7 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
     const up = () => {
       const g = gesture.current; gesture.current = null; setMarquee(null); setGuides({ vx: [], hy: [] })
       if (!g) return
-      if (g.k === 'create') { const n = nodeById(g.id); const small = n && (n.w < 12 || n.h < 12); record(g.before); if (small) updateNodes((x) => x.id === g.id ? { ...x, w: 140, h: 100 } : x); setSel(new Set([g.id])); setTool('select') }
+      if (g.k === 'create') { const n = nodeById(g.id); const small = n && (n.w < 12 || n.h < 12); record(g.before); if (small && n) { const dw = n.type === 'frame' ? 480 : 140, dh = n.type === 'frame' ? 320 : 100; updateNodes((x) => x.id === g.id ? { ...x, w: dw, h: dh } : x) } setSel(new Set([g.id])); setTool('select') }
       else if (g.k === 'ink') {
         setPenPts(null)
         if (g.pts.length >= 6) {
@@ -185,7 +229,9 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const onDblClick = (e: React.MouseEvent) => {
     const w = worldAt(e.clientX, e.clientY)
     const hit = hitTest(boardRef.current.nodes, w.x, w.y)
-    if (hit && 'text' in hit) { setSel(new Set([hit.id])); setEditing(hit.id) }
+    if (hit?.type === 'embed') { setSel(new Set([hit.id])); setEmbedConfig(hit.id) }
+    else if (hit?.type === 'frame') { const t = window.prompt('Frame name', hit.title); if (t != null) commit(boardRef.current.nodes.map((n) => n.id === hit.id && n.type === 'frame' ? { ...n, title: t } : n)) }
+    else if (hit && 'text' in hit) { setSel(new Set([hit.id])); setEditing(hit.id) }
     else if (tool === 'select') { create({ id: uid(), type: 'sticky', x: w.x - 90, y: w.y - 60, w: 180, h: 120, text: '', style: { fill: '--c-amber' } }, true) }
   }
 
@@ -199,6 +245,12 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   // --- keyboard ---
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (presentRef.current) {
+        if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); setPresentIdx((i) => i + 1) }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); setPresentIdx((i) => Math.max(0, i - 1)) }
+        else if (e.key === 'Escape') setPresent(false)
+        return
+      }
       if (e.code === 'Space' && !isField(e.target)) space.current = true
       if (isField(e.target) || editing) return
       const mod = e.ctrlKey || e.metaKey
@@ -211,14 +263,27 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
       else if (mod && e.key === ']') { e.preventDefault(); reorder(1) }
       else if (mod && e.key === '[') { e.preventDefault(); reorder(-1) }
       else if (e.key === 'Delete' || e.key === 'Backspace') { if (s.size) { e.preventDefault(); deleteSel() } }
+      else if (e.key === 'Tab' && s.size === 1) { e.preventDefault(); mindmapChild([...s][0]) }
       else if (e.key === 'Escape') { setSel(new Set()); setEditing(null); setTool('select') }
       else if (e.key.startsWith('Arrow') && s.size) { e.preventDefault(); const d = e.shiftKey ? 10 : NUDGE; const [dx, dy] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key] || [0, 0]; commit(boardRef.current.nodes.map((n) => s.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) }
-      else if (!mod && e.key.length === 1) { const t = { v: 'select', h: 'hand', s: 'sticky', t: 'text', r: 'shape', i: 'image', p: 'pen', c: 'connector' }[e.key.toLowerCase()]; if (t) setTool(t as Tool) }
+      else if (!mod && e.key.length === 1) { const t = { v: 'select', h: 'hand', s: 'sticky', t: 'text', r: 'shape', i: 'image', p: 'pen', c: 'connector', f: 'frame', e: 'embed' }[e.key.toLowerCase()]; if (t) setTool(t as Tool) }
     }
     const upKey = (e: KeyboardEvent) => { if (e.code === 'Space') space.current = false }
     addEventListener('keydown', onKey); addEventListener('keyup', upKey)
     return () => { removeEventListener('keydown', onKey); removeEventListener('keyup', upKey) }
   }, [editing])
+
+  // Present mode: tween the camera to fit each frame.
+  useEffect(() => {
+    if (!present || !frames.length) return
+    const f = frames[Math.min(presentIdx, frames.length - 1)]
+    const target = fitRect(f, size.w, size.h, 0.9)
+    const start = camRef.current, t0 = performance.now()
+    let id = 0
+    const step = (now: number) => { const t = Math.min(1, (now - t0) / 400); const e = t * t * (3 - 2 * t); setCam(lerpCamera(start, target, e)); if (t < 1) id = requestAnimationFrame(step) }
+    id = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(id)
+  }, [present, presentIdx]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const clip = useRef<AnyNode[]>([])
   const paste = () => {
@@ -232,12 +297,41 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
     commit(dir === 1 ? [...rest, ...picked] : [...picked, ...rest])
   }
   const applyFill = (token: string) => { const s = selRef.current; commit(boardRef.current.nodes.map((n) => s.has(n.id) ? { ...n, style: { ...n.style, fill: token || undefined } } : n)) }
+  const deleteNode = (id: string) => commit(boardRef.current.nodes.filter((n) => n.id !== id))
   // Delete selection + any connector attached to a deleted node.
   const deleteSel = () => {
     const s = selRef.current; if (!s.size) return
     const dangling = (ep: Endpoint) => 'nodeId' in ep && s.has(ep.nodeId)
     commit(boardRef.current.nodes.filter((n) => !s.has(n.id) && !(n.type === 'connector' && (dangling(n.from) || dangling(n.to)))))
     setSel(new Set())
+  }
+
+  // Mind-map: spawn a child sticky to the right of `parentId` + a bound connector.
+  const mindmapChild = (parentId: string) => {
+    const p = nodeById(parentId); if (!p) return
+    const child: AnyNode = { id: uid(), type: 'sticky', x: p.x + p.w + 80, y: p.y, w: 160, h: 110, text: '', style: { fill: '--c-surface-card' } }
+    const link: AnyNode = { id: uid(), type: 'connector', x: 0, y: 0, w: 0, h: 0, from: { nodeId: parentId, anchor: 'right' }, to: { nodeId: child.id, anchor: 'left' }, routing: 'curved', arrow: { end: true }, style: { stroke: '--c-body', strokeWidth: 2 } }
+    commit([...boardRef.current.nodes, child, link]); setSel(new Set([child.id])); setEditing(child.id)
+  }
+  const addTemplate = (make: (o: XY) => AnyNode[]) => { const o = toWorld(camRef.current, size.w / 2, size.h / 2); commit([...boardRef.current.nodes, ...make(o)]); setExtrasOpen(false) }
+  // Grid-tidy the selection (or all non-connector nodes).
+  const tidy = () => {
+    const s = selRef.current
+    const pick = boardRef.current.nodes.filter((n) => (s.size ? s.has(n.id) : n.type !== 'connector' && n.type !== 'frame'))
+    if (!pick.length) return
+    const sorted = [...pick].sort((a, b) => a.y - b.y || a.x - b.x)
+    const cols = Math.ceil(Math.sqrt(sorted.length)), gap = 40
+    const cw = Math.max(...pick.map((n) => n.w)) + gap, ch = Math.max(...pick.map((n) => n.h)) + gap
+    const ox = Math.min(...pick.map((n) => n.x)), oy = Math.min(...pick.map((n) => n.y))
+    const pos = new Map(sorted.map((n, i) => [n.id, { x: ox + (i % cols) * cw, y: oy + Math.floor(i / cols) * ch }]))
+    commit(boardRef.current.nodes.map((n) => pos.has(n.id) ? { ...n, ...pos.get(n.id)! } : n))
+    setExtrasOpen(false)
+  }
+  const startTimer = () => { const m = window.prompt('Timer minutes', '5'); if (m && +m > 0) setTimerEnd(Date.now() + +m * 60000); setExtrasOpen(false) }
+  const toDeck = () => {
+    const md = boardToDeckMarkdown(boardRef.current); const id = `board-${boardRef.current.id}`
+    upsertDeck({ id, title: boardRef.current.name || 'Board', theme: 'dark-technical', slides: parseDeck(md).slides.length, source: md })
+    location.href = `?deck=${id}`
   }
 
   const onFile = async (file: File) => {
@@ -252,7 +346,8 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const editNode = editing ? board.nodes.find((n) => n.id === editing) : undefined
 
   return (
-    <div className={`bc-wrap tool-${tool}`} ref={wrap} onWheel={onWheel} onPointerDown={onPointerDown} onDoubleClick={onDblClick}>
+    <div className={`bc-wrap tool-${tool}`} ref={wrap} onWheel={onWheel} onPointerDown={onPointerDown} onDoubleClick={onDblClick}
+      onPointerMove={(e) => { const c = collab.current; if (!c) return; const now = e.timeStamp; if (now - cursorAt.current < 50) return; cursorAt.current = now; const w = worldAt(e.clientX, e.clientY); c.setCursor(w.x, w.y) }}>
       <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
       <svg className="bc-svg" width={size.w} height={size.h}>
         <defs>
@@ -263,13 +358,15 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
         </defs>
         <rect width={size.w} height={size.h} fill="url(#bc-dots)" />
         <g transform={cameraTransform(cam)}>
+          {/* frames render behind everything (they're containers) */}
+          {shown.filter((n) => n.type === 'frame').map((n) => <BoardNode key={n.id} n={n} selected={sel.has(n.id)} editing={false} />)}
           {/* connectors resolve their path live from endpoints, so they auto-reroute */}
           {board.nodes.map((n) => n.type === 'connector' ? (
             <path key={n.id} d={connectorPath(endpointXY(n.from, board.nodes), endpointXY(n.to, board.nodes), n.routing)}
               fill="none" stroke={sel.has(n.id) ? 'var(--c-primary)' : resolveColor(n.style?.stroke, 'var(--c-body)')} strokeWidth={n.style?.strokeWidth ?? 2}
               markerEnd={n.arrow?.end ? 'url(#bc-arrow)' : undefined} markerStart={n.arrow?.start ? 'url(#bc-arrow)' : undefined} className="bc-connector" />
           ) : null)}
-          {shown.filter((n) => n.type !== 'connector').map((n) => <BoardNode key={n.id} n={n} selected={sel.has(n.id)} editing={editing === n.id} />)}
+          {shown.filter((n) => n.type !== 'connector' && n.type !== 'frame').map((n) => <BoardNode key={n.id} n={n} selected={sel.has(n.id)} editing={editing === n.id} />)}
           {connectDraft && <line x1={connectDraft.a.x} y1={connectDraft.a.y} x2={connectDraft.b.x} y2={connectDraft.b.y} className="bc-connect-draft" markerEnd="url(#bc-arrow)" />}
           {penPts && penPts.length >= 4 && <path d={smoothPath(penPts)} fill="none" stroke="var(--c-ink)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
           {guides.vx.map((x, i) => <line key={'v' + i} x1={x} y1={vis.y0} x2={x} y2={vis.y1} className="bc-guide" />)}
@@ -279,6 +376,13 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
         <g className="bc-overlay">
           {single && !editing && single.type !== 'ink' && single.type !== 'connector' && <Handles n={single} cam={cam} onResize={startResize} onRotate={startRotate} />}
           {marquee && <Marquee a={marquee.a} b={marquee.b} cam={cam} />}
+          {presence.map((p) => { const s = toScreen(cam, p.x, p.y); return (
+            <g key={p.userId} transform={`translate(${s.x} ${s.y})`} className="bc-cursor">
+              <path d="M0 0 L0 15 L4 11 L7 17 L10 16 L7 10 L13 10 Z" fill={p.color} stroke="#fff" strokeWidth={1} />
+              <rect x={12} y={10} rx={3} width={p.name.length * 7 + 12} height={16} fill={p.color} />
+              <text x={18} y={22} className="bc-cursor-name">{p.name}</text>
+            </g>
+          ) })}
         </g>
       </svg>
 
@@ -293,9 +397,46 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
         />
       )}
 
-      <Toolbar tool={tool} setTool={setTool} shapeKind={shapeKind} setShapeKind={setShapeKind}
-        onUndo={undo} onRedo={redo} canUndo={hist.past.length > 0} canRedo={hist.future.length > 0}
-        selCount={sel.size} onFill={applyFill} onDelete={deleteSel} />
+      {embedConfig && (() => {
+        const node = board.nodes.find((n) => n.id === embedConfig)
+        if (!node || node.type !== 'embed') return null
+        return (
+          <div className="embed-modal-scrim" onMouseDown={() => { if (!(node as { spec: EmbedSpec }).spec?.wbId) deleteNode(embedConfig); setEmbedConfig(null) }}>
+            <div className="embed-modal" onMouseDown={(e) => e.stopPropagation()}>
+              <p className="embed-modal-title">Chart from a sheet</p>
+              <EmbedPicker initial={(node as { spec: EmbedSpec }).spec} onCancel={() => { if (!(node as { spec: EmbedSpec }).spec?.wbId) deleteNode(embedConfig); setEmbedConfig(null) }}
+                onPick={(spec) => { commit(board.nodes.map((n) => n.id === embedConfig && n.type === 'embed' ? { ...n, spec } : n)); setEmbedConfig(null) }} />
+            </div>
+          </div>
+        )
+      })()}
+
+      {!present && (
+        <div className="bc-extras">
+          <div className="bc-extras-item">
+            <button className="bc-extras-btn" onClick={() => setExtrasOpen((o) => !o)}>Templates ▾</button>
+            {extrasOpen && <div className="bc-extras-menu">{TEMPLATES.map((t) => <button key={t.id} onClick={() => addTemplate(t.make)}>{t.name}</button>)}</div>}
+          </div>
+          <button className="bc-extras-btn" onClick={tidy} title="Tidy layout">Tidy</button>
+          <button className="bc-extras-btn" onClick={startTimer} title="Countdown timer">Timer</button>
+          <button className="bc-extras-btn" onClick={toDeck} title="Convert frames to a slide deck">To deck</button>
+        </div>
+      )}
+      {timerEnd && <TimerBadge end={timerEnd} onClose={() => setTimerEnd(null)} />}
+      {!present && (
+        <Toolbar tool={tool} setTool={setTool} shapeKind={shapeKind} setShapeKind={setShapeKind}
+          onUndo={undo} onRedo={redo} canUndo={hist.past.length > 0} canRedo={hist.future.length > 0}
+          selCount={sel.size} onFill={applyFill} onDelete={deleteSel} />
+      )}
+      {!present && frames.length > 0 && <button className="bc-present-btn" onClick={() => { setPresentIdx(0); setPresent(true) }}>▷ Present</button>}
+      {present && (
+        <div className="bc-present-bar">
+          <button onClick={() => setPresentIdx((i) => Math.max(0, i - 1))} disabled={presentIdx === 0}>←</button>
+          <span>{Math.min(presentIdx, frames.length - 1) + 1} / {frames.length}</span>
+          <button onClick={() => setPresentIdx((i) => Math.min(frames.length - 1, i + 1))} disabled={presentIdx >= frames.length - 1}>→</button>
+          <button className="bc-present-exit" onClick={() => setPresent(false)}>Exit</button>
+        </div>
+      )}
       <div className="bc-zoom">{Math.round(cam.zoom * 100)}%</div>
     </div>
   )
@@ -310,6 +451,7 @@ function BoardNode({ n, selected, editing }: { n: AnyNode; selected: boolean; ed
   const text = 'text' in n && n.text && !editing
   const content = (
     <>
+      {n.type === 'frame' && <text x={n.x + 4} y={n.y - 7} className="bc-frame-title">{(n as { title: string }).title}</text>}
       {shapeEl(n, fill, stroke)}
       {text && <foreignObject x={n.x} y={n.y} width={n.w} height={n.h} className="bc-fo"><div className="bc-label" style={{ textAlign: st.align || (n.type === 'text' ? 'left' : 'left'), color: resolveColor(st.color, 'var(--c-ink)'), fontSize: (st.fontSize || 15), justifyContent: n.type === 'text' ? 'flex-start' : 'center' }}>{(n as { text: string }).text}</div></foreignObject>}
       {'votes' in n && n.votes && n.votes.length > 0 && <g transform={`translate(${n.x + n.w - 14},${n.y + 8})`}><circle r={9} className="bc-vote-pill" /><text className="bc-vote-num" textAnchor="middle" dy="4">{n.votes.length}</text></g>}
@@ -327,7 +469,17 @@ function shapeEl(n: AnyNode, fill: string, stroke: string) {
   if (n.type === 'image') return <image href={(n as { src: string }).src} x={n.x} y={n.y} width={n.w} height={n.h} preserveAspectRatio="xMidYMid slice" />
   if (n.type === 'ink') return <path d={smoothPath((n as { pts: number[] }).pts)} transform={`translate(${n.x} ${n.y})`} fill="none" stroke={resolveColor(n.style?.stroke, 'var(--c-ink)')} strokeWidth={n.style?.strokeWidth ?? 2} strokeLinecap="round" strokeLinejoin="round" />
   if (n.type === 'text') return null
-  if (n.type === 'frame') return <rect x={n.x} y={n.y} width={n.w} height={n.h} fill="none" stroke="var(--c-muted)" strokeWidth={1.5} rx={4} />
+  if (n.type === 'embed') {
+    const spec = (n as { spec: EmbedSpec }).spec
+    return (
+      <foreignObject x={n.x} y={n.y} width={n.w} height={n.h} className="bc-embed-fo">
+        {spec?.wbId
+          ? <div className="bc-embed" dangerouslySetInnerHTML={{ __html: renderEmbedSVG(spec) }} />
+          : <div className="bc-embed-empty">Double-click to add a chart</div>}
+      </foreignObject>
+    )
+  }
+  if (n.type === 'frame') return <rect x={n.x} y={n.y} width={n.w} height={n.h} fill="var(--c-surface-soft)" fillOpacity={0.4} stroke="var(--c-muted)" strokeWidth={1.5} rx={4} />
   if (n.type !== 'shape') return null
   const { x, y, w, h } = n
   switch ((n as { shape: ShapeKind }).shape) {
@@ -370,6 +522,14 @@ function Marquee({ a, b, cam }: { a: XY; b: XY; cam: Camera }) {
 function editorStyle(n: AnyNode & { text?: string }, cam: Camera): React.CSSProperties {
   const s = toScreen(cam, n.x, n.y)
   return { left: s.x, top: s.y, width: n.w * cam.zoom, height: n.h * cam.zoom, fontSize: (n.style?.fontSize || 15) * cam.zoom, textAlign: n.style?.align || 'left' }
+}
+
+function TimerBadge({ end, onClose }: { end: number; onClose: () => void }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(id) }, [])
+  const left = Math.max(0, Math.round((end - Date.now()) / 1000))
+  const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0')
+  return <div className={`bc-timer${left === 0 ? ' done' : ''}`}><span>{mm}:{ss}</span><button onClick={onClose}>×</button></div>
 }
 
 async function uploadImage(file: File): Promise<string | null> {

@@ -37,6 +37,10 @@ const PATHS: Record<string, ReactNode> = {
   frame: <><path d="M7 3v18M17 3v18M3 7h18M3 17h18" /></>,
   vote: <><circle cx="12" cy="12" r="8" /><path d="M9 12l2 2 4-4" /></>,
   timer: <><circle cx="12" cy="13" r="8" /><path d="M12 13V9M9 2h6" /></>,
+  shield: <><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></>,
+  logout: <><path d="M14 4H6a1 1 0 00-1 1v14a1 1 0 001 1h8" /><path d="M17 8l4 4-4 4" /><path d="M21 12H10" /></>,
+  copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1" /></>,
+  alert: <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></>,
 }
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

@@ -5,6 +5,9 @@
 import { getDoc, type DocRecord } from '../docs/store.ts'
 import { getWorkbook } from '../sheets/store.ts'
 import { getDashboard, type Dashboard } from '../dash/store.ts'
+import { getBoard } from '../boards/store.ts'
+import { renderEmbedSVG } from './embed.ts'
+import type { Board, EmbedNode } from '../boards/types.ts'
 import type { Workbook } from '../sheets/formula.ts'
 import type { ContentKind } from './registry.ts'
 
@@ -12,6 +15,7 @@ export type SharePayload =
   | { k: 'doc'; doc: DocRecord }
   | { k: 'sheet'; wb: Workbook }
   | { k: 'dashboard'; db: Dashboard; wb?: Workbook }
+  | { k: 'board'; board: Board; embeds: Record<string, string> }
 
 const enc = (s: string) => btoa(unescape(encodeURIComponent(s)))
 const dec = (s: string) => decodeURIComponent(escape(atob(s)))
@@ -20,6 +24,12 @@ export function buildSharePayload(kind: ContentKind, id: string): SharePayload |
   if (kind === 'doc') { const doc = getDoc(id); return doc ? { k: 'doc', doc } : null }
   if (kind === 'sheet') { const wb = getWorkbook(id); return wb ? { k: 'sheet', wb } : null }
   if (kind === 'dashboard') { const db = getDashboard(id); return db ? { k: 'dashboard', db, wb: db.wbId ? getWorkbook(db.wbId) : undefined } : null }
+  if (kind === 'board') {
+    const board = getBoard(id); if (!board) return null
+    const embeds: Record<string, string> = {}
+    for (const n of board.nodes) if (n.type === 'embed' && (n as EmbedNode).spec?.wbId) embeds[n.id] = renderEmbedSVG((n as EmbedNode).spec)
+    return { k: 'board', board, embeds }
+  }
   return null
 }
 
