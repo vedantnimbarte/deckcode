@@ -4,9 +4,21 @@
 import { getWorkbook } from '../sheets/store.ts'
 import { readTable, aggregate, aggregateOne, fmtNum } from './../dash/data.ts'
 import type { Agg } from '../dash/data.ts'
+import type { Workbook } from '../sheets/types.ts'
 
 export type EmbedType = 'bar' | 'line' | 'pie' | 'kpi'
-export type EmbedSpec = { wbId: string; sheetId: string; type: EmbedType; dim?: string; measure?: string; agg?: Agg; title?: string }
+export type EmbedSpec = {
+  wbId: string
+  sheetId: string
+  type: EmbedType
+  dim?: string
+  measure?: string
+  agg?: Agg
+  title?: string
+  /** Optional source range, e.g. 'B2:D40'. Without it the sheet's used extent is charted —
+   *  the original behaviour, so existing specs are unaffected. */
+  range?: string
+}
 
 const esc = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const trunc = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -14,12 +26,17 @@ const box = (title: string | undefined, body: string) =>
   `<div class="embed">${title ? `<div class="embed-title">${esc(title)}</div>` : ''}${body}</div>`
 const note = (msg: string) => `<div class="embed embed-note">${esc(msg)}</div>`
 
-export function renderEmbedSVG(spec: EmbedSpec): string {
-  const wb = spec.wbId ? getWorkbook(spec.wbId) : undefined
+/**
+ * `live` is an in-memory workbook to chart instead of the saved one. Without it this reads the
+ * store, which is 500ms-debounced behind the grid — fine for a slide or a doc embed, wrong for a
+ * chart sitting on the sheet you are editing. Existing callers pass nothing and are unaffected.
+ */
+export function renderEmbedSVG(spec: EmbedSpec, live?: Workbook): string {
+  const wb = live ?? (spec.wbId ? getWorkbook(spec.wbId) : undefined)
   if (!wb) return note('This chart’s workbook is no longer available.')
   const sheet = wb.sheets.find((s) => s.id === spec.sheetId) || wb.sheets[0]
   if (!sheet) return note('Sheet not found.')
-  const table = readTable(wb, sheet.id)
+  const table = readTable(wb, sheet.id, spec.range)
   const agg: Agg = spec.agg || 'sum'
   const measure = spec.measure || ''
   const title = spec.title || autoTitle(spec)

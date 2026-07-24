@@ -54,6 +54,23 @@
 .sheet-rule .sheet-fill.on { outline: 2px solid var(--c-primary); outline-offset: 1px; }
 .sheet-rule-x { border: none; background: none; cursor: pointer; color: var(--c-muted-soft); font-size: 0.9rem; padding: 0 0.15rem; }
 .sheet-rule-x:hover { color: #c0392b; }
+.sheet-rule-at { color: var(--c-muted-soft); font-size: 0.8rem; }
+.sheet-rule-at-in { width: 3.5rem; font-family: var(--c-mono) !important; }
+
+/* pivot output — computed, never stored, so it reads as derived rather than typed */
+.sheet-cell.pivot { background: color-mix(in srgb, var(--c-primary) 5%, transparent); }
+.sheet-cell.pivot .sheet-val { color: var(--c-ink); }
+
+/* charts float over the grid as objects, not cells */
+.sheet-chart { position: absolute; z-index: 4; display: flex; flex-direction: column; border: 1px solid var(--c-hairline); border-radius: var(--c-r-md); background: var(--c-canvas); box-shadow: 0 2px 10px rgb(20 20 19 / 0.08); overflow: hidden; }
+.sheet-chart-bar { flex: none; display: flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.35rem; background: var(--c-surface-soft); border-bottom: 1px solid var(--c-hairline); cursor: move; }
+.sheet-chart-grip { color: var(--c-muted-soft); font-size: 0.8rem; margin-right: auto; }
+.sheet-chart-bar button { border: none; background: none; cursor: pointer; font: 500 0.74rem var(--c-sans); color: var(--c-muted); padding: 0.1rem 0.35rem; border-radius: var(--c-r-sm); }
+.sheet-chart-bar button:hover { background: var(--c-cream-strong); color: var(--c-ink); }
+.sheet-chart-body { flex: 1; min-height: 0; overflow: auto; padding: 0.4rem; }
+.sheet-chart-body .embed { border: none; padding: 0; }
+.sheet-chart-editor { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgb(20 20 19 / 0.28); }
+.share-sheet-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; margin-top: 1.5rem; }
 
 /* the grid itself */
 .sheet-scroll { flex: 1; min-height: 0; overflow: auto; outline: none; background: var(--c-canvas); }

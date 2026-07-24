@@ -107,6 +107,12 @@ export const setFreeze = (wb: Workbook, sheetId: string, freeze: { rows: number;
 export const setCF = (wb: Workbook, sheetId: string, cf: Sheet['cf']): Workbook =>
   mapSheet(wb, sheetId, (s) => ({ ...s, cf: cf && cf.length ? cf : undefined }))
 
+export const setPivots = (wb: Workbook, sheetId: string, pivots: Sheet['pivots']): Workbook =>
+  mapSheet(wb, sheetId, (s) => ({ ...s, pivots: pivots && pivots.length ? pivots : undefined }))
+
+export const setCharts = (wb: Workbook, sheetId: string, charts: Sheet['charts']): Workbook =>
+  mapSheet(wb, sheetId, (s) => ({ ...s, charts: charts && charts.length ? charts : undefined }))
+
 export function setFormat(wb: Workbook, sheetId: string, a1s: string[], patch: Partial<CellFormat>): Workbook {
   return mapSheet(wb, sheetId, (s) => {
     const cells = { ...s.cells }
