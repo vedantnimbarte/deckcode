@@ -67,6 +67,7 @@ func main() {
 	api.SyncRoutes(mux, pool)
 	api.TeamSvc{Pool: pool, Mail: authSvc.Mail}.Routes(mux)
 	api.SearchRoutes(mux, pool)
+	api.CommentSvc{Pool: pool}.Routes(mux)
 	if err := api.CollabRoutes(mux, pool, env("COLLAB_URL", "http://localhost:1234")); err != nil {
 		log.Fatalf("collab proxy: %v", err)
 	}

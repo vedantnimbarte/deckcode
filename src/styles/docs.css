@@ -314,3 +314,29 @@
 /* remote carets, rendered by CollaborationCaret */
 .collaboration-carets__caret { position: relative; border-left: 1px solid; border-right: 1px solid; margin-left: -1px; margin-right: -1px; word-break: normal; pointer-events: none; }
 .collaboration-carets__label { position: absolute; top: -1.4em; left: -1px; padding: 0.1rem 0.3rem; border-radius: 3px 3px 3px 0; color: #fff; font: 600 0.66rem var(--c-sans); white-space: nowrap; user-select: none; }
+
+/* comments, mentions, backlinks */
+.doc-comment { background: color-mix(in srgb, var(--c-amber, #eda100) 22%, transparent); border-bottom: 1px solid var(--c-primary); cursor: pointer; }
+.doc-mention { font: 500 0.92em var(--c-sans); color: var(--c-primary); background: color-mix(in srgb, var(--c-primary) 10%, transparent); padding: 0.05em 0.3em; border-radius: 20px; white-space: nowrap; }
+.doc-mention-doc { color: var(--c-ink); background: var(--c-cream-strong); }
+
+.doc-rail { position: fixed; top: 0; right: 0; bottom: 0; width: 20rem; z-index: 20; overflow-y: auto; padding: 1rem; background: var(--c-surface-soft); border-left: 1px solid var(--c-hairline); }
+.doc-rail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.8rem; }
+.doc-rail-head h3 { margin: 0; font: 500 1rem var(--c-serif); color: var(--c-ink); }
+.doc-rail-x { border: none; background: none; cursor: pointer; font-size: 1.1rem; color: var(--c-muted); }
+.doc-rail-sub { margin: 1.4rem 0 0.5rem; font: 500 0.76rem var(--c-sans); color: var(--c-muted-soft); text-transform: uppercase; letter-spacing: 0.06em; }
+.doc-threads { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.doc-thread { background: var(--c-canvas); border: 1px solid var(--c-hairline); border-radius: var(--c-r-md); padding: 0.6rem 0.7rem; cursor: pointer; }
+.doc-thread.on { border-color: var(--c-primary); }
+.doc-thread.muted { opacity: 0.6; }
+.doc-comment-row + .doc-comment-row { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--c-hairline); }
+.doc-comment-author { font: 600 0.76rem var(--c-sans); color: var(--c-ink); }
+.doc-comment-body { margin: 0.15rem 0 0; font: 0.85rem var(--c-sans); color: var(--c-body); white-space: pre-wrap; }
+.doc-thread-actions { margin-top: 0.5rem; }
+.doc-thread-actions button { border: none; background: none; cursor: pointer; font: 500 0.76rem var(--c-sans); color: var(--c-muted); padding: 0; }
+.doc-thread-actions button:hover { color: var(--c-primary); }
+.doc-comment-new { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 0.9rem; }
+.doc-comment-new textarea { min-height: 4.5rem; resize: vertical; border: 1px solid var(--c-hairline); border-radius: var(--c-r-md); background: var(--c-canvas); padding: 0.5rem; font: 0.85rem var(--c-sans); color: var(--c-ink); }
+.doc-backlinks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.doc-backlinks a { font: 0.85rem var(--c-sans); color: var(--c-primary); text-decoration: none; }
+.doc-backlinks a:hover { text-decoration: underline; }

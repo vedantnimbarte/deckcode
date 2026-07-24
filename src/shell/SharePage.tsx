@@ -6,6 +6,8 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Image from '@tiptap/extension-image'
 import { TableKit } from '@tiptap/extension-table'
+import { CommentMark } from '../docs/commentMark.ts'
+import { Mention } from '../docs/mentionNode.tsx'
 import { addr, cellDisplay, getEngine, numToCol, colToNum, type Workbook } from '../sheets/formula.ts'
 import { cfFormat } from '../sheets/condFormat.ts'
 import { computePivot } from '../sheets/pivot.ts'
@@ -52,7 +54,9 @@ function ShareDoc({ doc }: { doc: DocRecord }) {
   const editor = useEditor({
     editable: false,
     content: (doc.content as object) || '',
-    extensions: [StarterKit, TaskList, TaskItem.configure({ nested: true }), Image, TableKit],
+    // This list is SEPARATE from the editor's. Anything registered there and not here makes a
+    // shared doc render as blank paragraphs — so the comment mark and mention node go in both.
+    extensions: [StarterKit, TaskList, TaskItem.configure({ nested: true }), Image, TableKit, CommentMark, Mention],
     editorProps: { attributes: { class: 'doc-prose' } },
   })
   return (
