@@ -36,6 +36,7 @@ export async function getRenderer(): Promise<(raw: string) => string> {
       const info = t.info.trim()
       if (info === 'mermaid') return `<pre class="mermaid">${md!.utils.escapeHtml(t.content)}</pre>`
       if (info === 'chart') return `<div class="chart" data-spec="${md!.utils.escapeHtml(t.content.trim())}"></div>`
+      if (info === 'sheetchart') return `<div class="sheetchart" data-spec="${md!.utils.escapeHtml(t.content.trim())}"></div>`
       // ```run / ```run:lang → highlighted code + a Run button (executed in a WebContainer).
       if (info === 'run' || info.startsWith('run:')) {
         const lang = info.includes(':') ? info.slice(4) : 'ts'

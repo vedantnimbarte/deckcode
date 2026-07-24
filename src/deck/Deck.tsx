@@ -3,6 +3,7 @@ import type { ReactNode, MouseEvent as ReactMouseEvent, PointerEvent as ReactPoi
 import type { Slide } from './parse.ts'
 import { askAI, type AiAction } from '../ai/client.ts'
 import { renderChart, type ChartSpec } from './charts.ts'
+import { renderEmbedSVG } from '../shell/embed.ts'
 import { Editor } from './Editor.tsx'
 import { applyUi, getUiPref, resolveUi, type UiPref } from './ui-theme.ts'
 import { isFav, toggleFav } from './library.ts'
@@ -170,6 +171,12 @@ export function Deck({ slides, html, steps, fit, source, deckId, plan, title: de
       if (spec.src && spec.refresh) {
         chartTimers.current.push(window.setInterval(() => renderChart(node, spec), spec.refresh * 1000))
       }
+    })
+    // ```sheetchart blocks: a live chart bound to a Sheets range (read from localStorage).
+    el.querySelectorAll<HTMLElement>('.sheetchart:not([data-done])').forEach((node) => {
+      node.dataset.done = '1'
+      try { node.innerHTML = renderEmbedSVG(JSON.parse(node.dataset.spec || '{}')) }
+      catch { node.innerHTML = '<div class="embed embed-note">Invalid chart spec</div>' }
     })
     return () => { chartTimers.current.forEach(clearInterval); chartTimers.current = [] }
   }, [i, clicks, view, html])

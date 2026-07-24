@@ -8,6 +8,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import Image from '@tiptap/extension-image'
 import { TableKit } from '@tiptap/extension-table'
 import { SlashCommand, useSlash } from './slash.ts'
+import { SheetChart } from './sheetChartNode.tsx'
 import { patchDoc, type DocRecord } from './store.ts'
 
 // Reuse the deck editor's asset endpoint so pasting/dropping an image saves it to public/assets.
@@ -47,6 +48,7 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
       TaskItem.configure({ nested: true }),
       Image,
       TableKit.configure({ table: { resizable: true } }),
+      SheetChart,
       SlashCommand,
     ],
     content: (doc.content as object) || '',

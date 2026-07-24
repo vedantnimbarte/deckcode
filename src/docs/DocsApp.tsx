@@ -3,6 +3,9 @@ import { Icon } from '../deck/icons.tsx'
 import { DocEditor } from './Editor.tsx'
 import { Database } from './Database.tsx'
 import { loadDocs, newDoc, removeDoc, patchDoc, docTitle, editedLabel, type DocKind, type DocRecord } from './store.ts'
+import { docToDeckMarkdown } from './toDeck.ts'
+import { upsertDeck } from '../deck/library.ts'
+import { parseDeck } from '../deck/parse.ts'
 
 const glyph = (d: DocRecord) => d.icon || (d.kind === 'db' ? '🗂' : '📄')
 
@@ -33,6 +36,14 @@ export function DocsApp() {
   const setIcon = (d: DocRecord) => {
     const e = window.prompt('Page icon (emoji)', d.icon || '')
     if (e !== null) { patchDoc(d.id, { icon: e.trim() || undefined }); refresh() }
+  }
+  // Convert a page into a slide deck: TipTap JSON → markdown, one slide per heading.
+  const convertToDeck = (d: DocRecord) => {
+    const source = docToDeckMarkdown(d)
+    const id = `doc-${d.id}`
+    upsertDeck({ id, title: docTitle(d), theme: 'dark-technical', slides: parseDeck(source).slides.length, source })
+    patchDoc(d.id, { deckId: id })
+    location.href = `?deck=${id}`
   }
 
   const openDoc = openId ? docs.find((d) => d.id === openId) : undefined
@@ -70,6 +81,9 @@ export function DocsApp() {
               <div className="docs-bar-actions">
                 {openDoc.kind === 'page' && (
                   <button title="Add sub-page" onClick={() => create(openDoc.id, 'page')}><Icon name="plus" /><span>Sub-page</span></button>
+                )}
+                {openDoc.kind === 'page' && (
+                  <button title="Convert this page to a slide deck" onClick={() => convertToDeck(openDoc)}><Icon name="layers" /><span>To deck</span></button>
                 )}
                 <button className="docs-bar-del" title="Delete" onClick={() => remove(openDoc.id)}><Icon name="trash" /></button>
               </div>

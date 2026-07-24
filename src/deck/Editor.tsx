@@ -3,6 +3,7 @@ import type { ClipboardEvent, DragEvent } from 'react'
 import { parseDeck } from './parse.ts'
 import { getRenderer } from './highlight.ts'
 import { patchDeck } from './library.ts'
+import { EmbedPicker } from '../shell/EmbedPicker.tsx'
 
 const STEP_RE = /\n?[ \t]*<!--\s*step\s*-->[ \t]*\n?/
 
@@ -18,6 +19,7 @@ export function Editor({ source, deckId, onClose }: { source: string; deckId: st
   const taRef = useRef<HTMLTextAreaElement>(null)
   const [dragging, setDragging] = useState(false)
   const [imgPrompt, setImgPrompt] = useState('')
+  const [showChart, setShowChart] = useState(false)
   const [imgBusy, setImgBusy] = useState(false)
   const [imgErr, setImgErr] = useState('')
 
@@ -115,9 +117,21 @@ export function Editor({ source, deckId, onClose }: { source: string; deckId: st
           onKeyDown={(e) => { if (e.key === 'Enter') genImage() }}
         />
         <button className="ed-img-btn" onClick={genImage} disabled={imgBusy || !imgPrompt.trim()}>{imgBusy ? '…' : 'Generate'}</button>
+        <button className="ed-img-btn" onClick={() => setShowChart(true)} title="Embed a live chart from a workbook">Sheet chart</button>
         <button className="ed-save" onClick={save}>{saving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}</button>
         <button className="ed-close" onClick={onClose}>Close</button>
       </div>
+      {showChart && (
+        <div className="embed-modal-scrim" onMouseDown={() => setShowChart(false)}>
+          <div className="embed-modal" onMouseDown={(e) => e.stopPropagation()}>
+            <p className="embed-modal-title">Insert a live chart from a sheet</p>
+            <EmbedPicker
+              onCancel={() => setShowChart(false)}
+              onPick={(spec) => { insertAtCursor(`\n\n\`\`\`sheetchart\n${JSON.stringify(spec)}\n\`\`\`\n\n`); setShowChart(false) }}
+            />
+          </div>
+        </div>
+      )}
       <div className="editor-body">
         <textarea
           ref={taRef}

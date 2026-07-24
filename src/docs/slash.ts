@@ -21,6 +21,7 @@ const ITEMS: SlashItem[] = [
   { title: 'Code', hint: 'Code block', run: ({ editor, range }) => at(editor, range).toggleCodeBlock().run() },
   { title: 'Divider', hint: 'Horizontal rule', run: ({ editor, range }) => at(editor, range).setHorizontalRule().run() },
   { title: 'Table', hint: '3×3 table', run: ({ editor, range }) => at(editor, range).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { title: 'Chart from sheet', hint: 'Embed live data from a workbook', run: ({ editor, range }) => at(editor, range).insertContent({ type: 'sheetChart', attrs: { spec: {} } }).run() },
   {
     title: 'Image',
     hint: 'Embed by URL',
