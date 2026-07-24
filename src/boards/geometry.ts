@@ -116,6 +116,20 @@ export function smoothPath(pts: number[]): string {
 }
 
 // ---- connector paths (phase 3) ----
+export function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+}
+// Nearest anchor of a node to a world point, and its distance.
+export function nearestAnchor(n: AnyNode, wx: number, wy: number): { anchor: Anchor; dist: number } {
+  let best: { anchor: Anchor; dist: number } = { anchor: 'center', dist: Infinity }
+  for (const a of ['top', 'right', 'bottom', 'left', 'center'] as Anchor[]) {
+    const p = anchorPoint(n, a), d = Math.hypot(p.x - wx, p.y - wy)
+    if (d < best.dist) best = { anchor: a, dist: d }
+  }
+  return best
+}
 export function endpointXY(ep: Endpoint, nodes: AnyNode[]): XY {
   if ('nodeId' in ep) { const n = nodes.find((x) => x.id === ep.nodeId); return n ? anchorPoint(n, ep.anchor) : { x: 0, y: 0 } }
   return { x: ep.x, y: ep.y }
@@ -130,4 +144,14 @@ export function connectorPath(a: XY, b: XY, routing: 'straight' | 'elbow' | 'cur
   }
   const k = 0.4 * Math.hypot(b.x - a.x, b.y - a.y)
   return `M ${a.x} ${a.y} C ${a.x + k} ${a.y}, ${b.x - k} ${b.y}, ${b.x} ${b.y}`
+}
+// Topmost connector whose path passes within `tol` of a world point.
+export function hitConnector(nodes: AnyNode[], wx: number, wy: number, tol: number): AnyNode | undefined {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i]
+    if (n.type !== 'connector') continue
+    const a = endpointXY(n.from, nodes), b = endpointXY(n.to, nodes)
+    if (distToSegment(wx, wy, a.x, a.y, b.x, b.y) <= tol) return n
+  }
+  return undefined
 }

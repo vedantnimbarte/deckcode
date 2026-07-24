@@ -16,6 +16,8 @@ export const TOOLBAR: ToolDef[] = [
   { tool: 'sticky', icon: 'note', label: 'Sticky', key: 'S' },
   { tool: 'text', icon: 'type', label: 'Text', key: 'T' },
   { tool: 'shape', icon: 'square', label: 'Shape', key: 'R' },
+  { tool: 'pen', icon: 'pen', label: 'Pen', key: 'P' },
+  { tool: 'connector', icon: 'arrow', label: 'Connector', key: 'C' },
   { tool: 'image', icon: 'image', label: 'Image', key: 'I' },
 ]
 

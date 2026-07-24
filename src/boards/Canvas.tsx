@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { cameraTransform, panBy, toScreen, toWorld, visibleRect, bboxIntersects, zoomAt, type Camera, type XY } from './camera.ts'
 import { resolveColor, type AnyNode, type Board, type ShapeKind } from './types.ts'
 import { uid } from './store.ts'
-import { bbox, unionBBox, hitTest, handlePos, resize, rotateAngle, snap, HANDLES, type Handle, type BBox } from './geometry.ts'
+import { bbox, unionBBox, hitTest, hitConnector, nearestAnchor, endpointXY, connectorPath, simplify, smoothPath, handlePos, resize, rotateAngle, snap, HANDLES, type Handle, type BBox } from './geometry.ts'
+import type { Endpoint } from './types.ts'
 import { Toolbar } from './Toolbar.tsx'
 import type { Tool } from './tools.ts'
 
@@ -16,6 +17,8 @@ type Gesture =
   | { k: 'rotate'; id: string; cx: number; cy: number; before: AnyNode[]; moved: boolean }
   | { k: 'marquee'; a: XY; add: Set<string> }
   | { k: 'create'; id: string; start: XY; before: AnyNode[] }
+  | { k: 'ink'; pts: number[] }
+  | { k: 'connect'; from: Endpoint; toEp: Endpoint; before: AnyNode[] }
   | null
 
 export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board) => void }) {
@@ -27,6 +30,8 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const [editing, setEditing] = useState<string | null>(null)
   const [marquee, setMarquee] = useState<{ a: XY; b: XY } | null>(null)
   const [guides, setGuides] = useState<{ vx: number[]; hy: number[] }>({ vx: [], hy: [] })
+  const [penPts, setPenPts] = useState<number[] | null>(null)
+  const [connectDraft, setConnectDraft] = useState<{ a: XY; b: XY } | null>(null)
   const [hist, setHist] = useState<{ past: AnyNode[][]; future: AnyNode[][] }>({ past: [], future: [] })
 
   const wrap = useRef<HTMLDivElement>(null)
@@ -78,8 +83,16 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
     const w = worldAt(e.clientX, e.clientY)
     if (tool === 'sticky' || tool === 'text' || tool === 'shape') { gesture.current = startCreate(w); return }
     if (tool === 'image') { fileInput.current?.click(); setTool('select'); return }
+    if (tool === 'pen') { gesture.current = { k: 'ink', pts: [w.x, w.y] }; setPenPts([w.x, w.y]); return }
+    if (tool === 'connector') {
+      const on = hitTest(boardRef.current.nodes, w.x, w.y)
+      const from: Endpoint = on ? { nodeId: on.id, anchor: nearestAnchor(on, w.x, w.y).anchor } : { x: w.x, y: w.y }
+      gesture.current = { k: 'connect', from, toEp: { x: w.x, y: w.y }, before: boardRef.current.nodes }
+      setConnectDraft({ a: endpointXY(from, boardRef.current.nodes), b: w })
+      return
+    }
     // select tool
-    const hit = hitTest(boardRef.current.nodes, w.x, w.y)
+    const hit = hitTest(boardRef.current.nodes, w.x, w.y) || hitConnector(boardRef.current.nodes, w.x, w.y, 6 / camRef.current.zoom)
     if (hit) {
       const cur = new Set(selRef.current)
       if (e.shiftKey) { cur.has(hit.id) ? cur.delete(hit.id) : cur.add(hit.id) } else if (!cur.has(hit.id)) { cur.clear(); cur.add(hit.id) }
@@ -113,6 +126,13 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
         const w = worldAt(e.clientX, e.clientY)
         if (g.k === 'pan') { setCam((c) => panBy(c, e.clientX - g.lx, e.clientY - g.ly)); g.lx = e.clientX; g.ly = e.clientY; return }
         if (g.k === 'marquee') { setMarquee({ a: g.a, b: w }); selectInRect(g.a, w, g.add); return }
+        if (g.k === 'ink') { g.pts.push(w.x, w.y); setPenPts([...g.pts]); return }
+        if (g.k === 'connect') {
+          const on = hitTest(boardRef.current.nodes, w.x, w.y)
+          g.toEp = on ? { nodeId: on.id, anchor: nearestAnchor(on, w.x, w.y).anchor } : { x: w.x, y: w.y }
+          setConnectDraft({ a: endpointXY(g.from, boardRef.current.nodes), b: endpointXY(g.toEp, boardRef.current.nodes) })
+          return
+        }
         if (g.k === 'create') { const n = nodeById(g.id); if (n) updateNodes((x) => x.id === g.id ? { ...x, w: Math.max(4, w.x - g.start.x), h: Math.max(4, w.y - g.start.y) } : x); return }
         if (g.k === 'move') {
           let dx = w.x - g.start.x, dy = w.y - g.start.y
@@ -136,6 +156,19 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
       const g = gesture.current; gesture.current = null; setMarquee(null); setGuides({ vx: [], hy: [] })
       if (!g) return
       if (g.k === 'create') { const n = nodeById(g.id); const small = n && (n.w < 12 || n.h < 12); record(g.before); if (small) updateNodes((x) => x.id === g.id ? { ...x, w: 140, h: 100 } : x); setSel(new Set([g.id])); setTool('select') }
+      else if (g.k === 'ink') {
+        setPenPts(null)
+        if (g.pts.length >= 6) {
+          const xs = g.pts.filter((_, i) => i % 2 === 0), ys = g.pts.filter((_, i) => i % 2 === 1)
+          const minX = Math.min(...xs), minY = Math.min(...ys)
+          const local: number[] = []; for (let i = 0; i < g.pts.length; i += 2) local.push(g.pts[i] - minX, g.pts[i + 1] - minY)
+          const id = uid()
+          create({ id, type: 'ink', x: minX, y: minY, w: Math.max(4, Math.max(...xs) - minX), h: Math.max(4, Math.max(...ys) - minY), pts: simplify(local, 1.4), style: { stroke: '--c-ink', strokeWidth: 2 } })
+        }
+      } else if (g.k === 'connect') {
+        setConnectDraft(null)
+        create({ id: uid(), type: 'connector', x: 0, y: 0, w: 0, h: 0, from: g.from, to: g.toEp, routing: 'curved', arrow: { end: true }, style: { stroke: '--c-body', strokeWidth: 2 } })
+      }
       else if ((g.k === 'move' || g.k === 'resize' || g.k === 'rotate') && g.moved) record(g.before)
     }
     addEventListener('pointermove', move); addEventListener('pointerup', up)
@@ -177,10 +210,10 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
       else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); clip.current = boardRef.current.nodes.filter((n) => s.has(n.id)); paste() }
       else if (mod && e.key === ']') { e.preventDefault(); reorder(1) }
       else if (mod && e.key === '[') { e.preventDefault(); reorder(-1) }
-      else if (e.key === 'Delete' || e.key === 'Backspace') { if (s.size) { e.preventDefault(); commit(boardRef.current.nodes.filter((n) => !s.has(n.id))); setSel(new Set()) } }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { if (s.size) { e.preventDefault(); deleteSel() } }
       else if (e.key === 'Escape') { setSel(new Set()); setEditing(null); setTool('select') }
       else if (e.key.startsWith('Arrow') && s.size) { e.preventDefault(); const d = e.shiftKey ? 10 : NUDGE; const [dx, dy] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key] || [0, 0]; commit(boardRef.current.nodes.map((n) => s.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) }
-      else if (!mod && e.key.length === 1) { const t = { v: 'select', h: 'hand', s: 'sticky', t: 'text', r: 'shape', i: 'image' }[e.key.toLowerCase()]; if (t) setTool(t as Tool) }
+      else if (!mod && e.key.length === 1) { const t = { v: 'select', h: 'hand', s: 'sticky', t: 'text', r: 'shape', i: 'image', p: 'pen', c: 'connector' }[e.key.toLowerCase()]; if (t) setTool(t as Tool) }
     }
     const upKey = (e: KeyboardEvent) => { if (e.code === 'Space') space.current = false }
     addEventListener('keydown', onKey); addEventListener('keyup', upKey)
@@ -199,6 +232,13 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
     commit(dir === 1 ? [...rest, ...picked] : [...picked, ...rest])
   }
   const applyFill = (token: string) => { const s = selRef.current; commit(boardRef.current.nodes.map((n) => s.has(n.id) ? { ...n, style: { ...n.style, fill: token || undefined } } : n)) }
+  // Delete selection + any connector attached to a deleted node.
+  const deleteSel = () => {
+    const s = selRef.current; if (!s.size) return
+    const dangling = (ep: Endpoint) => 'nodeId' in ep && s.has(ep.nodeId)
+    commit(boardRef.current.nodes.filter((n) => !s.has(n.id) && !(n.type === 'connector' && (dangling(n.from) || dangling(n.to)))))
+    setSel(new Set())
+  }
 
   const onFile = async (file: File) => {
     const src = await uploadImage(file); if (!src) return
@@ -219,17 +259,25 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
           <pattern id="bc-dots" width={28} height={28} patternUnits="userSpaceOnUse" patternTransform={cameraTransform(cam)}>
             <circle cx={1} cy={1} r={1} className="bc-dot" />
           </pattern>
+          <marker id="bc-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" className="bc-arrowhead" /></marker>
         </defs>
         <rect width={size.w} height={size.h} fill="url(#bc-dots)" />
         <g transform={cameraTransform(cam)}>
-          {shown.map((n) => <BoardNode key={n.id} n={n} selected={sel.has(n.id)} editing={editing === n.id} />)}
-          {/* snap guides (world) */}
+          {/* connectors resolve their path live from endpoints, so they auto-reroute */}
+          {board.nodes.map((n) => n.type === 'connector' ? (
+            <path key={n.id} d={connectorPath(endpointXY(n.from, board.nodes), endpointXY(n.to, board.nodes), n.routing)}
+              fill="none" stroke={sel.has(n.id) ? 'var(--c-primary)' : resolveColor(n.style?.stroke, 'var(--c-body)')} strokeWidth={n.style?.strokeWidth ?? 2}
+              markerEnd={n.arrow?.end ? 'url(#bc-arrow)' : undefined} markerStart={n.arrow?.start ? 'url(#bc-arrow)' : undefined} className="bc-connector" />
+          ) : null)}
+          {shown.filter((n) => n.type !== 'connector').map((n) => <BoardNode key={n.id} n={n} selected={sel.has(n.id)} editing={editing === n.id} />)}
+          {connectDraft && <line x1={connectDraft.a.x} y1={connectDraft.a.y} x2={connectDraft.b.x} y2={connectDraft.b.y} className="bc-connect-draft" markerEnd="url(#bc-arrow)" />}
+          {penPts && penPts.length >= 4 && <path d={smoothPath(penPts)} fill="none" stroke="var(--c-ink)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
           {guides.vx.map((x, i) => <line key={'v' + i} x1={x} y1={vis.y0} x2={x} y2={vis.y1} className="bc-guide" />)}
           {guides.hy.map((y, i) => <line key={'h' + i} x1={vis.x0} y1={y} x2={vis.x1} y2={y} className="bc-guide" />)}
         </g>
         {/* overlay: handles + marquee in screen space */}
         <g className="bc-overlay">
-          {single && !editing && <Handles n={single} cam={cam} onResize={startResize} onRotate={startRotate} />}
+          {single && !editing && single.type !== 'ink' && single.type !== 'connector' && <Handles n={single} cam={cam} onResize={startResize} onRotate={startRotate} />}
           {marquee && <Marquee a={marquee.a} b={marquee.b} cam={cam} />}
         </g>
       </svg>
@@ -247,7 +295,7 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
 
       <Toolbar tool={tool} setTool={setTool} shapeKind={shapeKind} setShapeKind={setShapeKind}
         onUndo={undo} onRedo={redo} canUndo={hist.past.length > 0} canRedo={hist.future.length > 0}
-        selCount={sel.size} onFill={applyFill} onDelete={() => { const s = selRef.current; if (s.size) { commit(board.nodes.filter((n) => !s.has(n.id))); setSel(new Set()) } }} />
+        selCount={sel.size} onFill={applyFill} onDelete={deleteSel} />
       <div className="bc-zoom">{Math.round(cam.zoom * 100)}%</div>
     </div>
   )
@@ -277,6 +325,7 @@ function shapeEl(n: AnyNode, fill: string, stroke: string) {
   const common = { fill, stroke, strokeWidth: sw, strokeDasharray: n.style?.dash === 'dashed' ? '6 4' : n.style?.dash === 'dotted' ? '2 4' : undefined, opacity: n.style?.opacity }
   if (n.type === 'sticky') return <rect x={n.x} y={n.y} width={n.w} height={n.h} rx={4} fill={resolveColor(n.style?.fill, 'var(--c-amber)')} className="bc-sticky" />
   if (n.type === 'image') return <image href={(n as { src: string }).src} x={n.x} y={n.y} width={n.w} height={n.h} preserveAspectRatio="xMidYMid slice" />
+  if (n.type === 'ink') return <path d={smoothPath((n as { pts: number[] }).pts)} transform={`translate(${n.x} ${n.y})`} fill="none" stroke={resolveColor(n.style?.stroke, 'var(--c-ink)')} strokeWidth={n.style?.strokeWidth ?? 2} strokeLinecap="round" strokeLinejoin="round" />
   if (n.type === 'text') return null
   if (n.type === 'frame') return <rect x={n.x} y={n.y} width={n.w} height={n.h} fill="none" stroke="var(--c-muted)" strokeWidth={1.5} rx={4} />
   if (n.type !== 'shape') return null

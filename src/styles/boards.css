@@ -30,7 +30,11 @@
 .boards-empty-sub { font: 400 1.05rem/1.6 var(--c-sans); color: var(--c-muted); max-width: 32rem; margin-bottom: 1.4rem; }
 
 .bc-wrap.tool-hand { cursor: grab; }
-.bc-wrap.tool-sticky, .bc-wrap.tool-text, .bc-wrap.tool-shape { cursor: crosshair; }
+.bc-wrap.tool-sticky, .bc-wrap.tool-text, .bc-wrap.tool-shape, .bc-wrap.tool-connector { cursor: crosshair; }
+.bc-wrap.tool-pen { cursor: crosshair; }
+.bc-connector { vector-effect: non-scaling-stroke; }
+.bc-arrowhead { fill: var(--c-body); }
+.bc-connect-draft { stroke: var(--c-primary); stroke-width: 2; stroke-dasharray: 5 4; }
 
 /* nodes */
 .bc-sticky { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.12)); }
