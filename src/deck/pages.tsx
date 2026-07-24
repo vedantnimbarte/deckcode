@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { parseDeck } from './parse.ts'
 import { Icon } from './icons.tsx'
-import { PageHead, USER } from './Shell.tsx'
+import { PageHead, getUser } from './Shell.tsx'
 import { openDeck, newDeck, starterSource } from './Library.tsx'
 import { applyUi, getUiPref, type UiPref } from './ui-theme.ts'
 import {
@@ -53,7 +53,7 @@ export function Dashboard({ go }: { go: Go }) {
 
   return (
     <div className="page">
-      <PageHead eyebrow="Overview" title={`Welcome back, ${USER.name.split(' ')[0]}`}>
+      <PageHead eyebrow="Overview" title={`Welcome back, ${getUser().name.split(' ')[0]}`}>
         <button className="btn-primary" onClick={() => newDeck(decks)}><Icon name="plus" /><span>New deck</span></button>
       </PageHead>
 
@@ -254,14 +254,15 @@ const THEMES = [
   { id: 'light-editorial', name: 'Light Editorial' },
 ]
 export function Settings() {
-  const [name, setName] = useState(() => localStorage.getItem('dc:name') || USER.name)
+  const user = getUser()
+  const [name, setName] = useState(() => getUser().name)
   const [ui, setUiState] = useState<UiPref>(getUiPref)
   const [theme, setTheme] = useState(() => localStorage.getItem('dc:theme') || 'dark-technical')
   const [saved, setSaved] = useState(false)
 
   const setUi = (p: UiPref) => { setUiState(p); applyUi(p); localStorage.setItem('dc:ui', p) }
   const setDefaultTheme = (t: string) => { setTheme(t); localStorage.setItem('dc:theme', t) }
-  const saveProfile = () => { localStorage.setItem('dc:name', name.trim() || USER.name); setSaved(true); setTimeout(() => setSaved(false), 1600) }
+  const saveProfile = () => { localStorage.setItem('dc:name', name.trim() || user.name); setSaved(true); setTimeout(() => setSaved(false), 1600) }
 
   return (
     <div className="page">
@@ -273,7 +274,7 @@ export function Settings() {
             <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="field"><span className="field-label">Email</span>
-            <input className="field-input" value={USER.email} readOnly aria-readonly />
+            <input className="field-input" value={user.email} readOnly aria-readonly />
           </label>
         </div>
         <button className="btn-primary" onClick={saveProfile}>{saved ? <><Icon name="check" /><span>Saved</span></> : <span>Save changes</span>}</button>
@@ -315,7 +316,7 @@ export function Settings() {
       </Panel>
 
       <Panel title="Account">
-        <div className="setting-line"><span className="setting-name">Plan</span><span className="plan-chip">{USER.plan}</span></div>
+        <div className="setting-line"><span className="setting-name">Plan</span><span className="plan-chip">{user.plan}</span></div>
         <button className="btn-danger">Delete account</button>
       </Panel>
     </div>

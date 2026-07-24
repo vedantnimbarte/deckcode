@@ -480,12 +480,14 @@ kbd { font: 0.72rem var(--c-mono); background: var(--c-surface-card); border: 1p
 .shell-link:hover svg { color: var(--c-body); }
 .shell-link.on { background: color-mix(in oklab, var(--c-primary) 12%, transparent); color: var(--c-primary-active); }
 .shell-link.on svg { color: var(--c-primary); }
-.shell-user { margin-top: auto; display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.5rem 0.2rem; border-top: 1px solid var(--c-hairline); }
+.shell-user-wrap { position: relative; margin-top: auto; padding-top: 0.6rem; border-top: 1px solid var(--c-hairline); }
+.shell-user { width: 100%; display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.5rem; border: 0; border-radius: var(--c-r-md); background: transparent; cursor: pointer; text-align: left; }
+.shell-user:hover, .shell-user.on { background: var(--c-surface-card); }
+.shell-user-caret { margin-left: auto; flex: none; color: var(--c-muted-soft); line-height: 0; }
 .shell-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--c-primary); color: var(--c-on-primary); font: 600 0.72rem var(--c-sans); }
 .shell-user-meta { display: flex; flex-direction: column; min-width: 0; }
 .shell-user-name { font: 500 0.84rem var(--c-sans); color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shell-user-plan { align-self: flex-start; padding: 0; border: 0; background: transparent; cursor: pointer; font: 0.72rem var(--c-mono); color: var(--c-muted); }
-.shell-user-plan:hover { color: var(--c-primary); }
+.shell-user-plan { align-self: flex-start; padding: 0; border: 0; background: transparent; font: 0.72rem var(--c-mono); color: var(--c-muted); }
 .shell-main { flex: 1; min-width: 0; overflow-y: auto; }
 
 /* page frame + head */
@@ -618,7 +620,7 @@ kbd { font: 0.72rem var(--c-mono); background: var(--c-surface-card); border: 1p
 /* responsive: collapse the nav to an icon rail, then to a top strip */
 @media (max-width: 900px) {
   .shell-nav { width: 60px; padding: 0.8rem 0.4rem; }
-  .shell-link span, .brand-name, .shell-user-meta { display: none; }
+  .shell-link span, .brand-name, .shell-user-meta, .shell-user-caret { display: none; }
   .shell-link { justify-content: center; }
   .shell-brand { justify-content: center; padding: 0.35rem 0 0.9rem; }
   .shell-user { justify-content: center; }
@@ -626,7 +628,10 @@ kbd { font: 0.72rem var(--c-mono); background: var(--c-surface-card); border: 1p
 @media (max-width: 560px) {
   .shell { flex-direction: column; }
   .shell-nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--c-hairline); padding: 0.4rem; }
-  .shell-brand, .shell-user { display: none; }
+  .shell-brand { display: none; }
+  /* keep the account button reachable — it is the only way to sign out */
+  .shell-user-wrap { margin: 0 0 0 auto; padding: 0; border-top: 0; align-self: center; }
+  .shell-user-meta, .shell-user-caret { display: none; }
   .shell-links { flex-direction: row; }
 }
 

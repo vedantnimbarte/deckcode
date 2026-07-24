@@ -7,8 +7,10 @@ import { SheetsApp } from '../sheets/SheetsApp.tsx'
 import { DashApp } from '../dash/DashApp.tsx'
 import { BoardsApp } from '../boards/BoardsApp.tsx'
 import { CommandPalette } from '../shell/CommandPalette.tsx'
+import { UserMenu } from '../shell/UserMenu.tsx'
 
-export const USER = { name: 'Vedant Nimbarte', email: 'nimbartevedant@gmail.com', plan: 'Free' }
+// Signed-in user comes from the session — re-exported so pages keep a single import site.
+export { getUser } from '../auth/session.ts'
 
 type View = 'dashboard' | 'ai' | 'library' | 'docs' | 'sheets' | 'dashboards' | 'boards' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing'
 
@@ -79,13 +81,7 @@ export function Shell({ initialView }: { initialView: string }) {
             </button>
           ))}
         </nav>
-        <div className="shell-user">
-          <span className="shell-avatar" aria-hidden="true">{USER.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
-          <span className="shell-user-meta">
-            <span className="shell-user-name">{USER.name}</span>
-            <button className="shell-user-plan" onClick={() => go('billing')}>{USER.plan} plan</button>
-          </span>
-        </div>
+        <UserMenu go={go} />
       </aside>
       <main className="shell-main">
         <Page go={go} />
