@@ -11,6 +11,7 @@ import './styles/slides.css'
 import './styles/docs.css'
 import './styles/sheets.css'
 import './styles/dash.css'
+import './styles/shell.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

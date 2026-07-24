@@ -19,6 +19,7 @@ export type DocRecord = {
   content?: unknown // TipTap JSON doc (kind === 'page')
   db?: DbData // database data (kind === 'db')
   fav?: boolean
+  folder?: string
   deckId?: string // reserved: future doc↔deck link/convert
   updatedAt: number
 }

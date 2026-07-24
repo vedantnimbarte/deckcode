@@ -13,7 +13,7 @@ export type Tile = {
   w: number // grid column span (1–12)
   h: number // grid row span
 }
-export type Dashboard = { id: string; name: string; wbId?: string; sheetId?: string; tiles: Tile[]; updatedAt: number; fav?: boolean }
+export type Dashboard = { id: string; name: string; wbId?: string; sheetId?: string; tiles: Tile[]; updatedAt: number; fav?: boolean; folder?: string }
 
 const KEY = 'dc:dashboards'
 const uid = () => (crypto.randomUUID?.() || `d${Math.random().toString(36).slice(2)}${Date.now()}`)
@@ -51,6 +51,8 @@ export function removeDashboard(id: string) {
   save(loadDashboards().filter((d) => d.id !== id))
   persistDelete(id)
 }
+export const toggleFav = (id: string) => { const d = getDashboard(id); if (d) saveDashboard({ ...d, fav: !d.fav }) }
+export const setFolder = (id: string, folder: string | undefined) => { const d = getDashboard(id); if (d) saveDashboard({ ...d, folder }) }
 export const newTile = (type: TileType): Tile => ({
   id: uid(), type,
   w: type === 'kpi' ? 3 : type === 'slicer' ? 3 : 6,

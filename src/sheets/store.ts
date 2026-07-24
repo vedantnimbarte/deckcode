@@ -5,7 +5,7 @@
 // imports a huge workbook and hits QuotaExceededError.
 import type { Cell, CellFormat, Sheet, Workbook } from './formula.ts'
 
-export type WorkbookMeta = { id: string; name: string; updatedAt: number; sheets: number; fav?: boolean }
+export type WorkbookMeta = { id: string; name: string; updatedAt: number; sheets: number; fav?: boolean; folder?: string }
 
 const INDEX = 'dc:sheets:index'
 const blobKey = (id: string) => `dc:sheet:${id}`
@@ -62,6 +62,12 @@ export function toggleFav(id: string): WorkbookMeta[] {
   const index = loadIndex()
   const m = index.find((x) => x.id === id)
   if (m) { m.fav = !m.fav; saveIndex(index); const wb = getWorkbook(id); if (wb) localStorage.setItem(blobKey(id), JSON.stringify({ ...wb, fav: m.fav })) }
+  return index
+}
+export function setFolder(id: string, folder: string | undefined): WorkbookMeta[] {
+  const index = loadIndex()
+  const m = index.find((x) => x.id === id)
+  if (m) { m.folder = folder; saveIndex(index) }
   return index
 }
 

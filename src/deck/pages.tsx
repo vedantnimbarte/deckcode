@@ -2,11 +2,13 @@ import { useState, type ReactNode } from 'react'
 import { parseDeck } from './parse.ts'
 import { Icon } from './icons.tsx'
 import { PageHead, USER } from './Shell.tsx'
-import { DeckCollection, openDeck, newDeck, starterSource } from './Library.tsx'
+import { openDeck, newDeck, starterSource } from './Library.tsx'
 import { applyUi, getUiPref, type UiPref } from './ui-theme.ts'
 import {
-  DeckRecord, loadDecks, upsertDeck, loadFolders, saveFolders, setDeckFolder, THEME_META,
+  DeckRecord, loadDecks, upsertDeck, loadFolders, saveFolders, THEME_META,
 } from './library.ts'
+import { ContentCollection, useContent } from '../shell/Collection.tsx'
+import { setFolder as setItemFolder, KIND_LABEL } from '../shell/registry.ts'
 
 type Go = (v: 'dashboard' | 'ai' | 'library' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing') => void
 
@@ -43,10 +45,10 @@ function Panel({ title, desc, children }: { title: string; desc?: string; childr
 
 // ---------- Dashboard ----------
 export function Dashboard({ go }: { go: Go }) {
-  const [decks, setDecks] = useState<DeckRecord[]>(loadDecks)
-  const favs = decks.filter((d) => d.fav).length
-  const slides = decks.reduce((n, d) => n + d.slides, 0)
-  const recent = [...decks].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
+  const [decks] = useState<DeckRecord[]>(loadDecks)
+  const [items, refresh] = useContent()
+  const favs = items.filter((i) => i.fav).length
+  const recent = items.slice(0, 6)
 
   return (
     <div className="page">
@@ -55,20 +57,18 @@ export function Dashboard({ go }: { go: Go }) {
       </PageHead>
 
       <div className="stat-row">
-        <StatTile label="Decks" value={decks.length} icon="layers" />
+        <StatTile label="Decks" value={items.filter((i) => i.kind === 'deck').length} icon="layers" />
+        <StatTile label="Docs" value={items.filter((i) => i.kind === 'doc').length} icon="doc" />
+        <StatTile label="Sheets" value={items.filter((i) => i.kind === 'sheet').length} icon="table" />
+        <StatTile label="Dashboards" value={items.filter((i) => i.kind === 'dashboard').length} icon="chart" />
         <StatTile label="Favourites" value={favs} icon="star" />
-        <StatTile label="Folders" value={loadFolders().length} icon="folder" />
-        <StatTile label="Slides" value={slides} icon="grid" />
       </div>
 
-      <Panel title="Recent decks">
+      <Panel title="Recent" desc="Everything you've touched, newest first.">
         {recent.length ? (
-          <>
-            <DeckCollection decks={recent} view="grid" onChange={setDecks} />
-            <button className="link-btn" onClick={() => go('library')}>View all decks<Icon name="arrowRight" /></button>
-          </>
+          <ContentCollection items={recent} onChange={refresh} />
         ) : (
-          <p className="muted-line">No decks yet. <button className="link-btn inline" onClick={() => newDeck(decks)}>Start one</button>.</p>
+          <p className="muted-line">Nothing yet. <button className="link-btn inline" onClick={() => newDeck(decks)}>Start a deck</button>, or press <kbd>Ctrl-K</kbd>.</p>
         )}
       </Panel>
 
@@ -125,19 +125,19 @@ export function AiHub() {
   )
 }
 
-// ---------- Favourites ----------
+// ---------- Favourites (all content types) ----------
 export function Favourites({ go }: { go: Go }) {
-  const [decks, setDecks] = useState<DeckRecord[]>(loadDecks)
-  const favs = decks.filter((d) => d.fav)
+  const [items, refresh] = useContent()
+  const favs = items.filter((i) => i.fav)
   return (
     <div className="page">
-      <PageHead eyebrow={`${favs.length} ${favs.length === 1 ? 'deck' : 'decks'}`} title="Favourites" />
+      <PageHead eyebrow={`${favs.length} ${favs.length === 1 ? 'item' : 'items'}`} title="Favourites" />
       {favs.length ? (
-        <DeckCollection decks={favs} view="grid" onChange={setDecks} />
+        <ContentCollection items={favs} onChange={refresh} />
       ) : (
         <div className="lib-empty">
           <p className="lib-empty-title">No favourites yet</p>
-          <p className="lib-empty-sub">Star a deck in your library and it will show up here for quick access.</p>
+          <p className="lib-empty-sub">Star any deck, doc, sheet or dashboard and it shows up here for quick access.</p>
           <button className="btn-ghost" onClick={() => go('library')}><Icon name="layers" /><span>Go to library</span></button>
         </div>
       )}
@@ -145,9 +145,9 @@ export function Favourites({ go }: { go: Go }) {
   )
 }
 
-// ---------- Folders ----------
+// ---------- Folders (across all content types) ----------
 export function Folders() {
-  const [decks, setDecks] = useState<DeckRecord[]>(loadDecks)
+  const [items, refresh] = useContent()
   const [folders, setFolders] = useState<string[]>(loadFolders)
   const [name, setName] = useState('')
 
@@ -157,12 +157,11 @@ export function Folders() {
     const next = [...folders, n]; saveFolders(next); setFolders(next); setName('')
   }
   const removeFolder = (f: string) => {
-    decks.filter((d) => d.folder === f).forEach((d) => setDeckFolder(d.id, undefined))
-    const next = folders.filter((x) => x !== f); saveFolders(next); setFolders(next); setDecks(loadDecks())
+    items.filter((it) => it.folder === f).forEach((it) => setItemFolder(it.kind, it.id, undefined))
+    const next = folders.filter((x) => x !== f); saveFolders(next); setFolders(next); refresh()
   }
-  const move = (id: string, folder: string) => setDecks(setDeckFolder(id, folder || undefined))
-
-  const countIn = (f?: string) => decks.filter((d) => (d.folder || '') === (f || '')).length
+  const move = (kind: Parameters<typeof setItemFolder>[0], id: string, folder: string) => { setItemFolder(kind, id, folder || undefined); refresh() }
+  const countIn = (f?: string) => items.filter((it) => (it.folder || '') === (f || '')).length
 
   return (
     <div className="page">
@@ -177,29 +176,29 @@ export function Folders() {
       {folders.length === 0 ? (
         <div className="lib-empty">
           <p className="lib-empty-title">No folders yet</p>
-          <p className="lib-empty-sub">Create a folder above, then file your decks into it from the list below.</p>
+          <p className="lib-empty-sub">Create a folder above, then file any deck, doc, sheet or dashboard into it below.</p>
         </div>
       ) : (
         <div className="folder-grid">
-          <div className="folder-card unfiled"><span className="folder-ico"><Icon name="layers" /></span><span className="folder-name">Unfiled</span><span className="folder-count">{countIn()} decks</span></div>
+          <div className="folder-card unfiled"><span className="folder-ico"><Icon name="layers" /></span><span className="folder-name">Unfiled</span><span className="folder-count">{countIn()} items</span></div>
           {folders.map((f) => (
             <div key={f} className="folder-card">
               <span className="folder-ico"><Icon name="folder" /></span>
               <span className="folder-name">{f}</span>
-              <span className="folder-count">{countIn(f)} decks</span>
+              <span className="folder-count">{countIn(f)} items</span>
               <button className="folder-del" onClick={() => removeFolder(f)} title={`Delete ${f}`} aria-label={`Delete folder ${f}`}><Icon name="trash" /></button>
             </div>
           ))}
         </div>
       )}
 
-      <Panel title="Organise decks" desc="Assign each deck to a folder.">
+      <Panel title="Organise content" desc="File any deck, doc, sheet or dashboard into a folder.">
         <ul className="assign-list">
-          {decks.map((d) => (
-            <li key={d.id} className="assign-row">
-              <span className="assign-swatch" style={{ background: (THEME_META[d.theme] || THEME_META.anthropic).bg }} aria-hidden="true" />
-              <button className="assign-title" onClick={() => openDeck(d.id)}>{d.title}</button>
-              <select className="assign-select" value={d.folder || ''} onChange={(e) => move(d.id, e.target.value)} aria-label={`Folder for ${d.title}`}>
+          {items.map((it) => (
+            <li key={it.kind + it.id} className="assign-row">
+              <span className="assign-kind">{KIND_LABEL[it.kind]}</span>
+              <button className="assign-title" onClick={() => { location.href = it.href }}>{it.title}</button>
+              <select className="assign-select" value={it.folder || ''} onChange={(e) => move(it.kind, it.id, e.target.value)} aria-label={`Folder for ${it.title}`}>
                 <option value="">Unfiled</option>
                 {folders.map((f) => <option key={f} value={f}>{f}</option>)}
               </select>

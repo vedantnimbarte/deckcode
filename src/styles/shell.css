@@ -1,0 +1,39 @@
+/* Shell glue — command palette + the unified content collection (decks/docs/sheets/dashboards). */
+
+/* ---- Cmd-K palette ---- */
+.cmdk-scrim { position: fixed; inset: 0; z-index: 200; background: color-mix(in srgb, var(--c-dark) 40%, transparent); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+.cmdk { width: min(38rem, 92vw); background: var(--c-canvas); border: 1px solid var(--c-hairline); border-radius: var(--c-r-xl); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3); overflow: hidden; }
+.cmdk-input-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--c-hairline); color: var(--c-primary); }
+.cmdk-input { flex: 1; border: none; background: none; outline: none; font: 1.02rem var(--c-sans); color: var(--c-ink); }
+.cmdk-input::placeholder { color: var(--c-muted-soft); }
+.cmdk-kbd { font: 500 0.68rem var(--c-mono); color: var(--c-muted); background: var(--c-surface-soft); border: 1px solid var(--c-hairline); border-radius: 5px; padding: 0.1rem 0.4rem; }
+.cmdk-list { list-style: none; max-height: 22rem; overflow-y: auto; padding: 0.35rem; }
+.cmdk-none { padding: 1rem; text-align: center; color: var(--c-muted-soft); font: 0.9rem var(--c-sans); }
+.cmdk-row { width: 100%; display: flex; align-items: center; gap: 0.6rem; border: none; background: none; cursor: pointer; padding: 0.55rem 0.6rem; border-radius: var(--c-r-md); text-align: left; }
+.cmdk-row.on { background: var(--c-cream-strong); }
+.cmdk-icon { color: var(--c-muted); line-height: 0; flex: none; }
+.cmdk-row.on .cmdk-icon { color: var(--c-primary); }
+.cmdk-label { flex: 1; font: 500 0.92rem var(--c-sans); color: var(--c-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk-tag { font: 500 0.68rem var(--c-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--c-muted-soft); flex: none; }
+
+/* ---- unified content collection (grid of any content type) ---- */
+.coll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.9rem; }
+.coll-filters { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+.coll-tab { border: 1px solid var(--c-hairline); background: var(--c-surface-soft); color: var(--c-muted); border-radius: 20px; padding: 0.32rem 0.85rem; cursor: pointer; font: 500 0.82rem var(--c-sans); }
+.coll-tab.on { background: var(--c-primary); color: var(--c-on-primary); border-color: var(--c-primary); }
+.coll-card { position: relative; display: flex; flex-direction: column; gap: 0.35rem; padding: 1.1rem; border: 1px solid var(--c-hairline); border-radius: var(--c-r-lg); background: var(--c-surface-soft); cursor: pointer; transition: border-color 0.14s, transform 0.14s; }
+.coll-card:hover { border-color: var(--c-primary); transform: translateY(-2px); }
+.coll-card-top { display: flex; align-items: center; gap: 0.5rem; }
+.coll-card-kind { font: 500 0.66rem var(--c-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--c-primary); }
+.coll-card-icon { color: var(--c-muted); line-height: 0; }
+.coll-card-name { font: 500 1.05rem var(--c-serif); color: var(--c-ink); line-height: 1.15; }
+.coll-card-meta { font: 400 0.73rem var(--c-mono); color: var(--c-muted-soft); }
+.coll-card-fav { position: absolute; top: 0.7rem; right: 0.7rem; border: none; background: none; cursor: pointer; color: var(--c-muted-soft); padding: 0.2rem; border-radius: 5px; line-height: 0; }
+.coll-card-fav.on, .coll-card-fav:hover { color: var(--c-primary); }
+.coll-empty { padding: clamp(2rem, 8vh, 4rem) 0; color: var(--c-muted); }
+.coll-empty-title { font: 500 1.5rem var(--c-serif); color: var(--c-ink); margin-bottom: 0.4rem; }
+
+.assign-kind { flex: none; width: 5.5rem; font: 500 0.66rem var(--c-mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--c-primary); }
+.muted-line kbd { font: 500 0.72rem var(--c-mono); background: var(--c-surface-soft); border: 1px solid var(--c-hairline); border-radius: 4px; padding: 0.05rem 0.35rem; }
+
+@media (prefers-reduced-motion: reduce) { .coll-card { transition: none; } }

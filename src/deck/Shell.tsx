@@ -5,6 +5,7 @@ import { Dashboard, AiHub, Favourites, Folders, Shared, Settings, Billing } from
 import { DocsApp } from '../docs/DocsApp.tsx'
 import { SheetsApp } from '../sheets/SheetsApp.tsx'
 import { DashApp } from '../dash/DashApp.tsx'
+import { CommandPalette } from '../shell/CommandPalette.tsx'
 
 export const USER = { name: 'Vedant Nimbarte', email: 'nimbartevedant@gmail.com', plan: 'Free' }
 
@@ -87,6 +88,7 @@ export function Shell({ initialView }: { initialView: string }) {
       <main className="shell-main">
         <Page go={go} />
       </main>
+      <CommandPalette />
     </div>
   )
 }
