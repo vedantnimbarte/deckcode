@@ -3,6 +3,7 @@ import { Icon } from '../deck/icons.tsx'
 import { Canvas } from './Canvas.tsx'
 import { editedLabel, loadBoards, newBoard, removeBoard, saveBoard } from './store.ts'
 import type { Board } from './types.ts'
+import { ShareButton } from '../shell/ShareButton.tsx'
 
 // Boards workspace — a list of whiteboards, then the full-bleed canvas. Deep-linked by
 // ?view=boards&board=<id>. Mirrors DashApp's shape.
@@ -61,6 +62,7 @@ export function BoardsApp() {
         <button className="boards-back" onClick={() => open(undefined)} title="All boards"><Icon name="arrowRight" /></button>
         <input className="boards-name" value={board.name} onChange={(e) => edit({ ...board, name: e.target.value })} />
         <span className="boards-meta">edited {editedLabel(board.updatedAt)}</span>
+        <ShareButton kind="board" id={board.id} className="boards-share" />
       </header>
       <Canvas board={board} onChange={edit} />
     </div>
