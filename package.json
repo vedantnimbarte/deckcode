@@ -19,7 +19,7 @@
     "serve": "tsx scripts/serve.ts",
     "deploy": "npm run build && tsx scripts/serve.ts",
     "mcp": "tsx scripts/mcp.ts",
-    "test": "tsx src/deck/parse.test.ts && tsx src/auth/session.test.ts && tsx src/shell/Tooltip.test.ts",
+    "test": "tsx scripts/test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
