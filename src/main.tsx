@@ -13,6 +13,7 @@ import './styles/sheets.css'
 import './styles/dash.css'
 import './styles/shell.css'
 import './styles/boards.css'
+import './styles/auth.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -9,6 +9,8 @@ import { applyUi, getUiPref } from './deck/ui-theme.ts'
 import { Presenter } from './deck/Presenter.tsx'
 import { Shell } from './deck/Shell.tsx'
 import { SharePage } from './shell/SharePage.tsx'
+import { AuthApp, normalizeScreen } from './auth/AuthApp.tsx'
+import { currentAccount } from './auth/session.ts'
 import { upsertDeck, getDeck } from './deck/library.ts'
 
 const STEP_RE = /\n?[ \t]*<!--\s*step\s*-->[ \t]*\n?/
@@ -20,7 +22,31 @@ function resolveSource(): { id: string; source: string } {
   return rec?.source ? { id, source: rec.source } : { id: 'current', source: deckSource }
 }
 
+// Top-level route pick. Auth screens and read-only share links are reachable signed out;
+// everything else needs a session, and an account mid-signup is sent back to finish it.
 export function App() {
+  const params = new URLSearchParams(location.search)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = localStorage.getItem('dc:theme') || 'dark-technical'
+    applyUi(getUiPref())
+  }, [])
+
+  if (params.has('share')) return <SharePage />
+  if (params.has('auth')) return <AuthApp initial={normalizeScreen(params.get('auth'))} />
+
+  const account = currentAccount()
+  const gate = !account ? 'login' : !account.verified ? 'verify-email' : !account.onboarded ? 'onboarding' : null
+  if (gate) {
+    location.replace(`?auth=${gate}`)
+    return null
+  }
+
+  if (params.has('view')) return <Shell initialView={params.get('view') || 'dashboard'} />
+  return <DeckApp />
+}
+
+function DeckApp() {
   const { id: deckId, source } = useMemo(resolveSource, [])
   const deck = useMemo(() => parseDeck(source), [source])
   // html[] = rendered slides (each step wrapped in .step); steps[] = extra reveal steps per slide
@@ -61,17 +87,6 @@ export function App() {
   }, [])
 
   const params = new URLSearchParams(location.search)
-
-  // Read-only shared content (?share=<encoded>) — self-contained, no store access.
-  if (params.has('share')) {
-    return <SharePage />
-  }
-
-  // App shell — dashboard, AI, library, favourites, folders, shared, settings, billing.
-  // Routed by ?view=<page>; doesn't need rendered slides.
-  if (params.has('view')) {
-    return <Shell initialView={params.get('view') || 'dashboard'} />
-  }
 
   if (!html) return null
 

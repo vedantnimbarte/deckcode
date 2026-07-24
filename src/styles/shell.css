@@ -76,3 +76,47 @@
 .share-sheet .dtable th { background: var(--c-surface-soft); }
 
 @media (prefers-reduced-motion: reduce) { .coll-card, .doc-embed-tools { transition: none; } }
+
+/* ---- account popover (sidebar user block) ---- */
+.user-scrim { position: fixed; inset: 0; z-index: 60; }
+.user-pop {
+  position: absolute; z-index: 61; bottom: calc(100% + 0.4rem); left: 0; width: 17rem; max-width: calc(100vw - 2rem);
+  background: var(--c-canvas); border: 1px solid var(--c-hairline); border-radius: var(--c-r-lg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 24px 54px -20px rgba(0, 0, 0, 0.3);
+  padding: 0.4rem; animation: user-pop-in 0.14s ease-out both;
+}
+@keyframes user-pop-in { from { opacity: 0; transform: translateY(6px); } }
+
+.user-pop-id { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.55rem 0.7rem; }
+.user-pop-avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--c-primary); color: var(--c-on-primary); font: 600 0.78rem var(--c-sans); }
+.user-pop-who { display: flex; flex-direction: column; min-width: 0; }
+.user-pop-name { font: 500 0.9rem var(--c-sans); color: var(--c-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-pop-email { font: 0.74rem var(--c-mono); color: var(--c-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.user-pop-theme { padding: 0.25rem 0.55rem 0.6rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.user-pop-label { font: 500 0.65rem var(--c-mono); text-transform: uppercase; letter-spacing: 0.11em; color: var(--c-muted-soft); }
+.user-pop-theme .seg-choice { width: 100%; }
+.user-pop-theme .seg-opt { flex: 1; padding: 0.3rem 0.3rem; font-size: 0.78rem; }
+
+.user-pop-sep { height: 1px; margin: 0.3rem 0.2rem; background: var(--c-hairline); }
+
+.user-pop-row {
+  width: 100%; display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.55rem;
+  border: 0; border-radius: var(--c-r-md); background: none; cursor: pointer; text-align: left; text-decoration: none;
+  font: 0.87rem var(--c-sans); color: var(--c-body);
+}
+.user-pop-row:hover { background: var(--c-surface-card); color: var(--c-ink); }
+.user-pop-row svg { flex: none; color: var(--c-muted); }
+.user-pop-row:hover svg { color: var(--c-primary); }
+.user-pop-row.out { color: var(--c-primary); }
+.user-pop-row.out:hover { background: color-mix(in srgb, var(--c-primary) 10%, transparent); }
+.user-pop-row.out svg { color: var(--c-primary); }
+.user-pop-chip { margin-left: auto; font: 500 0.66rem var(--c-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--c-muted-soft); }
+
+.shell-user:focus-visible, .user-pop-row:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
+
+/* top-strip layout: the account button sits inline, so the popover drops downward */
+@media (max-width: 560px) {
+  .user-pop { bottom: auto; top: calc(100% + 0.4rem); left: auto; right: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .user-pop { animation: none; } }
