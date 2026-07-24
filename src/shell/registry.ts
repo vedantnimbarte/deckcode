@@ -5,9 +5,10 @@ import * as decks from '../deck/library.ts'
 import * as docs from '../docs/store.ts'
 import * as sheets from '../sheets/store.ts'
 import * as dash from '../dash/store.ts'
+import * as boards from '../boards/store.ts'
 import type { Icon } from '../deck/icons.tsx'
 
-export type ContentKind = 'deck' | 'doc' | 'sheet' | 'dashboard'
+export type ContentKind = 'deck' | 'doc' | 'sheet' | 'dashboard' | 'board'
 export type Item = {
   kind: ContentKind
   id: string
@@ -20,8 +21,8 @@ export type Item = {
   href: string
 }
 
-export const KIND_LABEL: Record<ContentKind, string> = { deck: 'Deck', doc: 'Doc', sheet: 'Sheet', dashboard: 'Dashboard' }
-const KIND_ICON: Record<ContentKind, Item['icon']> = { deck: 'layers', doc: 'doc', sheet: 'table', dashboard: 'chart' }
+export const KIND_LABEL: Record<ContentKind, string> = { deck: 'Deck', doc: 'Doc', sheet: 'Sheet', dashboard: 'Dashboard', board: 'Board' }
+const KIND_ICON: Record<ContentKind, Item['icon']> = { deck: 'layers', doc: 'doc', sheet: 'table', dashboard: 'chart', board: 'grid' }
 
 const title = (s: string | undefined, fallback: string) => (s && s.trim() ? s.trim() : fallback)
 
@@ -35,6 +36,8 @@ export function listAll(): Item[] {
     out.push({ kind: 'sheet', id: m.id, title: title(m.name, 'Untitled workbook'), subtitle: `${m.sheets} sheet${m.sheets === 1 ? '' : 's'}`, icon: KIND_ICON.sheet, updatedAt: m.updatedAt, fav: !!m.fav, folder: m.folder, href: `?view=sheets&wb=${m.id}` })
   for (const d of dash.loadDashboards())
     out.push({ kind: 'dashboard', id: d.id, title: title(d.name, 'Untitled dashboard'), subtitle: `${d.tiles.length} tile${d.tiles.length === 1 ? '' : 's'}`, icon: KIND_ICON.dashboard, updatedAt: d.updatedAt, fav: !!d.fav, folder: d.folder, href: `?view=dashboards&dash=${d.id}` })
+  for (const b of boards.loadBoards())
+    out.push({ kind: 'board', id: b.id, title: title(b.name, 'Untitled board'), subtitle: `${b.nodes.length} item${b.nodes.length === 1 ? '' : 's'}`, icon: KIND_ICON.board, updatedAt: b.updatedAt, fav: !!b.fav, folder: b.folder, href: `?view=boards&board=${b.id}` })
   return out.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
@@ -57,14 +60,16 @@ export function toggleFav(kind: ContentKind, id: string) {
   if (kind === 'deck') decks.toggleFav(id)
   else if (kind === 'doc') docs.toggleFav(id)
   else if (kind === 'sheet') sheets.toggleFav(id)
-  else dash.toggleFav(id)
+  else if (kind === 'dashboard') dash.toggleFav(id)
+  else boards.toggleFav(id)
 }
 
 export function setFolder(kind: ContentKind, id: string, folder: string | undefined) {
   if (kind === 'deck') decks.setDeckFolder(id, folder)
   else if (kind === 'doc') docs.patchDoc(id, { folder })
   else if (kind === 'sheet') sheets.setFolder(id, folder)
-  else dash.setFolder(id, folder)
+  else if (kind === 'dashboard') dash.setFolder(id, folder)
+  else boards.setFolder(id, folder)
 }
 
 export const go = (item: Pick<Item, 'href'>) => { location.href = item.href }

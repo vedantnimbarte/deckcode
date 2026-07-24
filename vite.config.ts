@@ -204,6 +204,33 @@ function deckWrite(): Plugin {
           }
         })
       })
+      // Mirror a board to disk (boards/<id>.json) or delete it — see /api/docs.
+      server.middlewares.use('/api/boards', (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; return res.end() }
+        let body = ''
+        req.on('data', (c) => (body += c))
+        req.on('end', () => {
+          res.setHeader('content-type', 'application/json')
+          try {
+            const p = JSON.parse(body || '{}')
+            mkdirSync('boards', { recursive: true })
+            if (p.board?.id) {
+              const id = String(p.board.id).replace(/[^\w-]/g, '')
+              if (!id) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'bad id' })) }
+              writeFileSync(`boards/${id}.json`, JSON.stringify(p.board, null, 2) + '\n')
+              return res.end(JSON.stringify({ ok: true }))
+            }
+            if (p.del) {
+              const id = String(p.del).replace(/[^\w-]/g, '')
+              if (id && existsSync(`boards/${id}.json`)) rmSync(`boards/${id}.json`)
+              return res.end(JSON.stringify({ ok: true }))
+            }
+            res.statusCode = 400; res.end(JSON.stringify({ error: 'bad request' }))
+          } catch (err) {
+            res.statusCode = 500; res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }))
+          }
+        })
+      })
       // Mirror a dashboard to disk (dashboards/<id>.json) or delete it — see /api/docs.
       server.middlewares.use('/api/dashboards', (req, res) => {
         if (req.method !== 'POST') { res.statusCode = 405; return res.end() }

@@ -1,0 +1,32 @@
+/* Boards — infinite whiteboard canvas, in DeckCode's editorial chrome. */
+
+.boards-workspace { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--c-canvas); }
+.boards-bar { display: flex; align-items: center; gap: 0.7rem; flex: none; padding: 0.55rem clamp(0.8rem, 3vw, 1.6rem); border-bottom: 1px solid var(--c-hairline); z-index: 2; }
+.boards-back { border: none; background: none; cursor: pointer; color: var(--c-muted); transform: rotate(180deg); padding: 0.2rem; border-radius: var(--c-r-md); line-height: 0; }
+.boards-back:hover { background: var(--c-cream-strong); color: var(--c-ink); }
+.boards-name { border: none; background: none; outline: none; font: 500 1.15rem var(--c-serif); color: var(--c-ink); padding: 0.2rem 0.3rem; border-radius: 6px; min-width: 8rem; flex: 1; }
+.boards-name:focus { background: var(--c-surface-soft); }
+.boards-meta { font: 400 0.72rem var(--c-mono); color: var(--c-muted-soft); flex: none; }
+
+/* canvas */
+.bc-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; cursor: default; background: var(--c-canvas); }
+.bc-svg { display: block; }
+.bc-dot { fill: var(--c-hairline); }
+.bc-text { font: 0.9rem var(--c-sans); fill: var(--c-ink); }
+.bc-zoom { position: absolute; bottom: 0.7rem; right: 0.9rem; font: 500 0.72rem var(--c-mono); color: var(--c-muted); background: var(--c-surface-soft); border: 1px solid var(--c-hairline); border-radius: 20px; padding: 0.2rem 0.6rem; }
+
+/* list + empty */
+.boards-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.9rem; }
+.boardcard { position: relative; display: flex; flex-direction: column; gap: 0.3rem; padding: 1.1rem; border: 1px solid var(--c-hairline); border-radius: var(--c-r-lg); background: var(--c-surface-soft); cursor: pointer; transition: border-color 0.14s, transform 0.14s; }
+.boardcard:hover { border-color: var(--c-primary); transform: translateY(-2px); }
+.boardcard-icon { color: var(--c-primary); }
+.boardcard-name { font: 500 1.05rem var(--c-serif); color: var(--c-ink); }
+.boardcard-meta { font: 400 0.74rem var(--c-mono); color: var(--c-muted-soft); }
+.boardcard-x { position: absolute; top: 0.7rem; right: 0.7rem; border: none; background: none; cursor: pointer; color: var(--c-muted-soft); opacity: 0; padding: 0.2rem; border-radius: 5px; line-height: 0; }
+.boardcard:hover .boardcard-x { opacity: 1; }
+.boardcard-x:hover { color: #c0392b; background: var(--c-cream-strong); }
+.boards-empty { max-width: 38rem; padding: clamp(2rem, 8vh, 5rem) 0; }
+.boards-empty-title { font: 500 clamp(2rem, 5vw, 3rem)/1.03 var(--c-serif); letter-spacing: -0.02em; color: var(--c-ink); margin: 0 0 0.5rem; }
+.boards-empty-sub { font: 400 1.05rem/1.6 var(--c-sans); color: var(--c-muted); max-width: 32rem; margin-bottom: 1.4rem; }
+
+@media (prefers-reduced-motion: reduce) { .boardcard { transition: none; } }

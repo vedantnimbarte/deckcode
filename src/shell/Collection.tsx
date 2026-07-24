@@ -8,8 +8,8 @@ export function useContent(): [Item[], () => void] {
   return [items, () => setItems(listAll())]
 }
 
-const KINDS: (ContentKind | 'all')[] = ['all', 'deck', 'doc', 'sheet', 'dashboard']
-const plural: Record<ContentKind, string> = { deck: 'Decks', doc: 'Docs', sheet: 'Sheets', dashboard: 'Dashboards' }
+const KINDS: (ContentKind | 'all')[] = ['all', 'deck', 'doc', 'sheet', 'dashboard', 'board']
+const plural: Record<ContentKind, string> = { deck: 'Decks', doc: 'Docs', sheet: 'Sheets', dashboard: 'Dashboards', board: 'Boards' }
 
 // A grid of any content type, with optional kind-filter tabs and a favourite toggle.
 export function ContentCollection({ items, onChange, tabs = true }: { items: Item[]; onChange: () => void; tabs?: boolean }) {

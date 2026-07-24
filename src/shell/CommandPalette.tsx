@@ -5,6 +5,7 @@ import { loadDecks } from '../deck/library.ts'
 import { newDoc } from '../docs/store.ts'
 import { newWorkbook } from '../sheets/store.ts'
 import { newDashboard } from '../dash/store.ts'
+import { newBoard } from '../boards/store.ts'
 import { go, KIND_LABEL, listAll, search, type Item } from './registry.ts'
 
 type Action = { id: string; label: string; icon: Parameters<typeof Icon>[0]['name']; run: () => void }
@@ -13,6 +14,7 @@ const ACTIONS: Action[] = [
   { id: 'new-doc', label: 'New doc', icon: 'doc', run: () => { const d = newDoc(undefined, 'page'); go({ href: `?view=docs&doc=${d.id}` }) } },
   { id: 'new-sheet', label: 'New workbook', icon: 'table', run: () => { const w = newWorkbook(); go({ href: `?view=sheets&wb=${w.id}` }) } },
   { id: 'new-dashboard', label: 'New dashboard', icon: 'chart', run: () => { const d = newDashboard(); go({ href: `?view=dashboards&dash=${d.id}` }) } },
+  { id: 'new-board', label: 'New board', icon: 'grid', run: () => { const b = newBoard(); go({ href: `?view=boards&board=${b.id}` }) } },
 ]
 
 // Global Cmd/Ctrl-K launcher over every deck, doc, sheet and dashboard, plus create actions.

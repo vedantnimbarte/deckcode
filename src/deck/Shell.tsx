@@ -5,11 +5,12 @@ import { Dashboard, AiHub, Favourites, Folders, Shared, Settings, Billing } from
 import { DocsApp } from '../docs/DocsApp.tsx'
 import { SheetsApp } from '../sheets/SheetsApp.tsx'
 import { DashApp } from '../dash/DashApp.tsx'
+import { BoardsApp } from '../boards/BoardsApp.tsx'
 import { CommandPalette } from '../shell/CommandPalette.tsx'
 
 export const USER = { name: 'Vedant Nimbarte', email: 'nimbartevedant@gmail.com', plan: 'Free' }
 
-type View = 'dashboard' | 'ai' | 'library' | 'docs' | 'sheets' | 'dashboards' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing'
+type View = 'dashboard' | 'ai' | 'library' | 'docs' | 'sheets' | 'dashboards' | 'boards' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing'
 
 const NAV: { id: View; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'home' },
@@ -18,6 +19,7 @@ const NAV: { id: View; label: string; icon: Parameters<typeof Icon>[0]['name'] }
   { id: 'docs', label: 'Docs', icon: 'doc' },
   { id: 'sheets', label: 'Sheets', icon: 'table' },
   { id: 'dashboards', label: 'Dashboards', icon: 'chart' },
+  { id: 'boards', label: 'Boards', icon: 'grid' },
   { id: 'favourites', label: 'Favourites', icon: 'star' },
   { id: 'folders', label: 'Folders', icon: 'folder' },
   { id: 'shared', label: 'Shared with me', icon: 'users' },
@@ -26,7 +28,7 @@ const NAV: { id: View; label: string; icon: Parameters<typeof Icon>[0]['name'] }
 ]
 
 const PAGES: Record<View, ComponentType<{ go: (v: View) => void }>> = {
-  dashboard: Dashboard, ai: AiHub, library: LibraryPage, docs: DocsApp, sheets: SheetsApp, dashboards: DashApp, favourites: Favourites,
+  dashboard: Dashboard, ai: AiHub, library: LibraryPage, docs: DocsApp, sheets: SheetsApp, dashboards: DashApp, boards: BoardsApp, favourites: Favourites,
   folders: Folders, shared: Shared, settings: Settings, billing: Billing,
 }
 
