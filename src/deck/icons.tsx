@@ -25,6 +25,18 @@ const PATHS: Record<string, ReactNode> = {
   table: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16M15 4v16" /></>,
   chart: <><path d="M4 4v16h16" /><rect x="7" y="11" width="3" height="6" rx="0.5" /><rect x="12" y="7" width="3" height="10" rx="0.5" /><rect x="17" y="13" width="3" height="4" rx="0.5" /></>,
   gear2: <><circle cx="12" cy="12" r="3" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+  cursor: <path d="M5 3l14 7-6 2-2 6-6-15z" />,
+  hand: <path d="M8 13V6a1.5 1.5 0 013 0v5m0-5.5a1.5 1.5 0 013 0V11m0-4a1.5 1.5 0 013 0v6a5 5 0 01-5 5h-1.5a5 5 0 01-4-2l-3-4a1.5 1.5 0 012.4-1.8L11 13" />,
+  note: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M14 20v-4a2 2 0 012-2h4" /></>,
+  square: <rect x="4" y="4" width="16" height="16" rx="2" />,
+  circle2: <circle cx="12" cy="12" r="8" />,
+  diamond: <path d="M12 3l9 9-9 9-9-9 9-9z" />,
+  type: <><path d="M5 6V4h14v2" /><path d="M12 4v16" /><path d="M9 20h6" /></>,
+  pen: <><path d="M15 4l5 5L8 21l-5 1 1-5L15 4z" /><path d="M13 6l5 5" /></>,
+  arrow: <><path d="M4 20L20 4" /><path d="M12 4h8v8" /></>,
+  frame: <><path d="M7 3v18M17 3v18M3 7h18M3 17h18" /></>,
+  vote: <><circle cx="12" cy="12" r="8" /><path d="M9 12l2 2 4-4" /></>,
+  timer: <><circle cx="12" cy="13" r="8" /><path d="M12 13V9M9 2h6" /></>,
 }
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

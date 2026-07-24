@@ -29,4 +29,47 @@
 .boards-empty-title { font: 500 clamp(2rem, 5vw, 3rem)/1.03 var(--c-serif); letter-spacing: -0.02em; color: var(--c-ink); margin: 0 0 0.5rem; }
 .boards-empty-sub { font: 400 1.05rem/1.6 var(--c-sans); color: var(--c-muted); max-width: 32rem; margin-bottom: 1.4rem; }
 
+.bc-wrap.tool-hand { cursor: grab; }
+.bc-wrap.tool-sticky, .bc-wrap.tool-text, .bc-wrap.tool-shape { cursor: crosshair; }
+
+/* nodes */
+.bc-sticky { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.12)); }
+.bc-fo { overflow: visible; }
+.bc-label { width: 100%; height: 100%; display: flex; align-items: center; box-sizing: border-box; padding: 8px 12px; font-family: var(--c-sans); line-height: 1.3; overflow: hidden; white-space: pre-wrap; word-break: break-word; }
+.bc-vote-pill { fill: var(--c-primary); }
+.bc-vote-num { fill: var(--c-on-primary); font: 600 10px var(--c-mono); }
+
+/* selection + handles + marquee (screen space) */
+.bc-sel-outline { fill: none; stroke: var(--c-primary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.bc-sel-box { fill: none; stroke: var(--c-primary); stroke-width: 1.5; }
+.bc-handle { fill: var(--c-canvas); stroke: var(--c-primary); stroke-width: 1.5; }
+.bc-rot { cursor: grab; }
+.bc-rot-stem { stroke: var(--c-primary); stroke-width: 1.5; }
+.bc-marquee { fill: color-mix(in srgb, var(--c-primary) 10%, transparent); stroke: var(--c-primary); stroke-width: 1; }
+.bc-guide { stroke: var(--c-primary); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.bc-overlay { pointer-events: none; }
+.bc-overlay .bc-handle, .bc-overlay .bc-rot { pointer-events: all; }
+
+/* inline text editor */
+.bc-editor { position: absolute; z-index: 10; border: 2px solid var(--c-primary); border-radius: 4px; background: var(--c-canvas); color: var(--c-ink); font-family: var(--c-sans); padding: 6px 10px; resize: none; outline: none; box-sizing: border-box; }
+
+/* tool dock */
+.bt-dock { position: absolute; left: 50%; transform: translateX(-50%); bottom: 1.1rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; z-index: 20; }
+.bt-tools { display: flex; align-items: center; gap: 0.15rem; background: var(--c-canvas); border: 1px solid var(--c-hairline); border-radius: var(--c-r-lg); box-shadow: 0 8px 28px rgba(0,0,0,0.14); padding: 0.3rem; }
+.bt-tool-wrap { position: relative; }
+.bt-tool { display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem; border: none; background: none; color: var(--c-muted); border-radius: var(--c-r-md); cursor: pointer; font-size: 1rem; }
+.bt-tool:hover { background: var(--c-surface-soft); color: var(--c-ink); }
+.bt-tool.on { background: var(--c-primary); color: var(--c-on-primary); }
+.bt-tool:disabled { opacity: 0.35; cursor: default; }
+.bt-sep { width: 1px; height: 1.4rem; background: var(--c-hairline); margin: 0 0.25rem; }
+.bt-flyout { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 0.4rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.15rem; background: var(--c-canvas); border: 1px solid var(--c-hairline); border-radius: var(--c-r-md); box-shadow: 0 8px 24px rgba(0,0,0,0.14); padding: 0.3rem; }
+.bt-shape { width: 2rem; height: 2rem; border: none; background: none; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.bt-shape:hover, .bt-shape.on { background: var(--c-surface-soft); }
+.bt-style { display: flex; align-items: center; gap: 0.35rem; background: var(--c-canvas); border: 1px solid var(--c-hairline); border-radius: 20px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); padding: 0.3rem 0.6rem; }
+.bt-style-label { font: 500 0.72rem var(--c-mono); color: var(--c-muted); }
+.bt-swatch { width: 1.3rem; height: 1.3rem; border: 1px solid var(--c-hairline); border-radius: 50%; cursor: pointer; font-size: 0.7rem; color: var(--c-muted-soft); }
+.bt-swatch:hover { border-color: var(--c-primary); }
+.bt-del { border: none; background: none; cursor: pointer; color: var(--c-muted); padding: 0.2rem; border-radius: 5px; line-height: 0; }
+.bt-del:hover { color: #c0392b; }
+
 @media (prefers-reduced-motion: reduce) { .boardcard { transition: none; } }
