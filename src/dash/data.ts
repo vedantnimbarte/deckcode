@@ -2,7 +2,7 @@
 // formulas evaluated), then filters and aggregates it. Cross-filtering is expressed as `except`:
 // a chart on dimension D aggregates rows filtered by every slicer/selection EXCEPT D's own, then
 // highlights D's selected values — the standard Power BI cross-filter rule.
-import { addr, cellDisplay, colToNum, makeEvaluator, numToCol, type Workbook } from '../sheets/formula.ts'
+import { addr, cellDisplay, getEngine, numToCol, type Workbook } from '../sheets/formula.ts'
 
 export type Cellish = string | number
 export type Row = Record<string, Cellish>
@@ -10,23 +10,16 @@ export type Table = { columns: string[]; rows: Row[] }
 export type Agg = 'sum' | 'count' | 'avg' | 'min' | 'max'
 export type Filters = Record<string, string[]> // column name -> allowed (display) values
 
-function bounds(cells: Record<string, unknown>): { maxC: number; maxR: number } {
-  let maxC = 0, maxR = 0
-  for (const k of Object.keys(cells)) {
-    const m = /^([A-Za-z]+)(\d+)$/.exec(k)
-    if (!m) continue
-    maxC = Math.max(maxC, colToNum(m[1]))
-    maxR = Math.max(maxR, Number(m[2]) - 1)
-  }
-  return { maxC, maxR }
-}
-
 // Sheet → table. Header names come from row 0 (blank headers get their column letter).
 export function readTable(wb: Workbook, sheetId: string): Table {
   const sheet = wb.sheets.find((s) => s.id === sheetId)
   if (!sheet) return { columns: [], rows: [] }
-  const ev = makeEvaluator(wb)
-  const { maxC, maxR } = bounds(sheet.cells)
+  // usedRange replaces the Object.keys regex scan this file used to do, which was one of three
+  // independent copies of the same derivation. It also counts cells covered by a spilled array.
+  const ev = getEngine(wb)
+  const used = ev.usedRange(sheetId)
+  const maxC = Math.max(0, used.cols - 1)
+  const maxR = Math.max(0, used.rows - 1)
   const columns: string[] = []
   const seen = new Set<string>()
   for (let c = 0; c <= maxC; c++) {
