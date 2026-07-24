@@ -1,0 +1,110 @@
+/* Two token layers:
+   1. --c-*  editorial CHROME tokens (Anthropic cream/coral/navy) — fixed, theme-independent.
+   2. slide THEME tokens (--bg/--fg/--primary/…) — set per data-theme, drive slide content. */
+
+:root {
+  /* fonts */
+  --c-serif: 'Cormorant Garamond', 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --c-sans: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --c-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* editorial chrome — Anthropic palette */
+  --c-canvas: #faf9f5;
+  --c-surface-soft: #f5f0e8;
+  --c-surface-card: #efe9de;
+  --c-cream-strong: #e8e0d2;
+  --c-dark: #181715;
+  --c-dark-elevated: #252320;
+  --c-hairline: #e6dfd8;
+  --c-ink: #141413;
+  --c-body: #3d3d3a;
+  --c-muted: #6c6a64;
+  --c-muted-soft: #8e8b82;
+  --c-primary: #cc785c;
+  --c-primary-active: #a9583e;
+  --c-amber: #e8a55a;
+  --c-on-primary: #ffffff;
+  --c-on-dark: #faf9f5;
+  --c-on-dark-soft: #a09d96;
+  --c-r-md: 8px;
+  --c-r-lg: 12px;
+  --c-r-xl: 16px;
+}
+
+/* dark chrome — warm dark editorial (toggled via data-ui="dark") */
+:root[data-ui='dark'] {
+  --c-canvas: #171613;
+  --c-surface-soft: #1e1c18;
+  --c-surface-card: #23201a;
+  --c-cream-strong: #2b2820;
+  --c-dark: #0e0d0b;
+  --c-dark-elevated: #2b2820;
+  --c-hairline: #33302a;
+  --c-ink: #f5f2ea;
+  --c-body: #d8d3c8;
+  --c-muted: #a8a297;
+  --c-muted-soft: #7d786d;
+  --c-primary: #e0937a;
+  --c-primary-active: #cc785c;
+  --c-amber: #e8a55a;
+  --c-on-primary: #171613;
+  --c-on-dark: #f5f2ea;
+  --c-on-dark-soft: #a8a297;
+}
+
+/* ---- slide themes ---- */
+:root,
+[data-theme='dark-technical'] {
+  color-scheme: dark;
+  --bg: #0b0d12;
+  --surface: #141821;
+  --fg: #e7ecf3;
+  --fg-muted: #9aa4b2;
+  --hairline: #232936;
+  --primary: #7c9cff;
+  --accent-ink: #0b0d12;
+  --font-head: var(--c-serif);
+  --font-body: var(--c-sans);
+  --font-mono: var(--c-mono);
+  --radius: 12px;
+  --gutter: clamp(2rem, 6vw, 6rem);
+  --shiki: var(--shiki-dark);
+  --shiki-bg: var(--shiki-dark-bg);
+}
+
+/* Anthropic editorial — cream slide, ink text, coral accent (deck default). */
+[data-theme='anthropic'] {
+  color-scheme: light;
+  --bg: #faf9f5;
+  --surface: #efe9de;
+  --fg: #141413;
+  --fg-muted: #6c6a64;
+  --hairline: #e6dfd8;
+  --primary: #cc785c;
+  --accent-ink: #ffffff;
+  --font-head: var(--c-serif);
+  --font-body: var(--c-sans);
+  --font-mono: var(--c-mono);
+  --radius: 12px;
+  --gutter: clamp(2rem, 7vw, 7rem);
+  --shiki: var(--shiki-light);
+  --shiki-bg: var(--shiki-light-bg);
+}
+
+[data-theme='light-editorial'] {
+  color-scheme: light;
+  --bg: #fbfaf7;
+  --surface: #ffffff;
+  --fg: #1a1a1a;
+  --fg-muted: #6b6b6b;
+  --hairline: #e6e3dc;
+  --primary: #c8492b;
+  --accent-ink: #ffffff;
+  --font-head: var(--c-serif);
+  --font-body: var(--c-sans);
+  --font-mono: var(--c-mono);
+  --radius: 4px;
+  --gutter: clamp(2rem, 8vw, 8rem);
+  --shiki: var(--shiki-light);
+  --shiki-bg: var(--shiki-light-bg);
+}

@@ -1,0 +1,89 @@
+import { useEffect, useMemo, useState } from 'react'
+// deck.md is the bundled 'current' deck; ?raw imports it as a string (Vite HMR reloads on edit).
+// Library decks carry their own markdown in localStorage and open via ?deck=<id>.
+import deckSource from '../deck.md?raw'
+import { parseDeck } from './deck/parse.ts'
+import { getRenderer } from './deck/highlight.ts'
+import { Deck } from './deck/Deck.tsx'
+import { applyUi, getUiPref } from './deck/ui-theme.ts'
+import { Presenter } from './deck/Presenter.tsx'
+import { Shell } from './deck/Shell.tsx'
+import { upsertDeck, getDeck } from './deck/library.ts'
+
+const STEP_RE = /\n?[ \t]*<!--\s*step\s*-->[ \t]*\n?/
+
+// Which deck to open: ?deck=<id>. 'current' (or missing/unknown) → the bundled deck.md.
+function resolveSource(): { id: string; source: string } {
+  const id = new URLSearchParams(location.search).get('deck') || 'current'
+  const rec = id !== 'current' ? getDeck(id) : undefined
+  return rec?.source ? { id, source: rec.source } : { id: 'current', source: deckSource }
+}
+
+export function App() {
+  const { id: deckId, source } = useMemo(resolveSource, [])
+  const deck = useMemo(() => parseDeck(source), [source])
+  // html[] = rendered slides (each step wrapped in .step); steps[] = extra reveal steps per slide
+  const [html, setHtml] = useState<string[] | null>(null)
+  const [steps, setSteps] = useState<number[]>([])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = localStorage.getItem('dc:theme') || deck.frontmatter.theme || 'dark-technical'
+    applyUi(getUiPref())
+    if (deck.frontmatter.title) document.title = deck.frontmatter.title
+    // Brand kit: frontmatter can override any brand token (primary, bg, fg, font-head, …).
+    const BRAND: Record<string, string> = {
+      primary: '--primary', bg: '--bg', surface: '--surface', fg: '--fg', hairline: '--hairline',
+      'font-head': '--font-head', 'font-body': '--font-body',
+    }
+    for (const [key, cssVar] of Object.entries(BRAND)) {
+      if (deck.frontmatter[key]) document.documentElement.style.setProperty(cssVar, deck.frontmatter[key])
+    }
+    // Keep the open deck's library entry fresh (title/theme/slide count) so the list stays accurate.
+    upsertDeck({
+      id: deckId,
+      title: deck.frontmatter.title || 'Untitled deck',
+      theme: deck.frontmatter.theme || 'dark-technical',
+      slides: deck.slides.length,
+      ...(deckId !== 'current' ? { source } : {}),
+    })
+    getRenderer().then((render) => {
+      const built = deck.slides.map((s) => {
+        const parts = s.raw.split(STEP_RE)
+        return {
+          html: parts.map((p) => `<div class="step">${render(p)}</div>`).join(''),
+          steps: parts.length - 1,
+        }
+      })
+      setHtml(built.map((b) => b.html))
+      setSteps(built.map((b) => b.steps))
+    })
+  }, [])
+
+  const params = new URLSearchParams(location.search)
+
+  // App shell — dashboard, AI, library, favourites, folders, shared, settings, billing.
+  // Routed by ?view=<page>; doesn't need rendered slides.
+  if (params.has('view')) {
+    return <Shell initialView={params.get('view') || 'dashboard'} />
+  }
+
+  if (!html) return null
+
+  // Presenter view — a synced second window (opened from the toolbar).
+  if (params.has('presenter')) {
+    return <Presenter slides={deck.slides} html={html} />
+  }
+
+  // /?print → all slides stacked, one per page, for browser Ctrl-P → PDF.
+  if (params.has('print')) {
+    return (
+      <div className="stage">
+        {html.map((h, n) => (
+          <div key={n} className="slide print-slide" dangerouslySetInnerHTML={{ __html: h }} />
+        ))}
+      </div>
+    )
+  }
+
+  return <Deck slides={deck.slides} html={html} steps={steps} fit={deck.frontmatter.fit === 'true'} source={source} deckId={deckId} plan={deck.frontmatter.plan || 'free'} title={deck.frontmatter.title || 'Untitled deck'} />
+}

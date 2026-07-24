@@ -1,0 +1,346 @@
+import { useState, type ReactNode } from 'react'
+import { parseDeck } from './parse.ts'
+import { Icon } from './icons.tsx'
+import { PageHead, USER } from './Shell.tsx'
+import { DeckCollection, openDeck, newDeck, starterSource } from './Library.tsx'
+import { applyUi, getUiPref, type UiPref } from './ui-theme.ts'
+import {
+  DeckRecord, loadDecks, upsertDeck, loadFolders, saveFolders, setDeckFolder, THEME_META,
+} from './library.ts'
+
+type Go = (v: 'dashboard' | 'ai' | 'library' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing') => void
+
+// ---------- shared bits ----------
+function StatTile({ label, value, icon }: { label: string; value: number; icon: Parameters<typeof Icon>[0]['name'] }) {
+  return (
+    <div className="stat">
+      <span className="stat-icon"><Icon name={icon} /></span>
+      <span className="stat-value">{value}</span>
+      <span className="stat-label">{label}</span>
+    </div>
+  )
+}
+function ActionCard({ icon, title, desc, onClick }: { icon: Parameters<typeof Icon>[0]['name']; title: string; desc: string; onClick: () => void }) {
+  return (
+    <button className="action-card" onClick={onClick}>
+      <span className="action-icon"><Icon name={icon} /></span>
+      <span className="action-title">{title}</span>
+      <span className="action-desc">{desc}</span>
+    </button>
+  )
+}
+function Panel({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2 className="panel-title">{title}</h2>
+        {desc && <p className="panel-desc">{desc}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+// ---------- Dashboard ----------
+export function Dashboard({ go }: { go: Go }) {
+  const [decks, setDecks] = useState<DeckRecord[]>(loadDecks)
+  const favs = decks.filter((d) => d.fav).length
+  const slides = decks.reduce((n, d) => n + d.slides, 0)
+  const recent = [...decks].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
+
+  return (
+    <div className="page">
+      <PageHead eyebrow="Overview" title={`Welcome back, ${USER.name.split(' ')[0]}`}>
+        <button className="btn-primary" onClick={() => newDeck(decks)}><Icon name="plus" /><span>New deck</span></button>
+      </PageHead>
+
+      <div className="stat-row">
+        <StatTile label="Decks" value={decks.length} icon="layers" />
+        <StatTile label="Favourites" value={favs} icon="star" />
+        <StatTile label="Folders" value={loadFolders().length} icon="folder" />
+        <StatTile label="Slides" value={slides} icon="grid" />
+      </div>
+
+      <Panel title="Recent decks">
+        {recent.length ? (
+          <>
+            <DeckCollection decks={recent} view="grid" onChange={setDecks} />
+            <button className="link-btn" onClick={() => go('library')}>View all decks<Icon name="arrowRight" /></button>
+          </>
+        ) : (
+          <p className="muted-line">No decks yet. <button className="link-btn inline" onClick={() => newDeck(decks)}>Start one</button>.</p>
+        )}
+      </Panel>
+
+      <Panel title="Jump back in">
+        <div className="action-grid">
+          <ActionCard icon="sparkle" title="Draft with AI" desc="Turn a prompt into a deck" onClick={() => go('ai')} />
+          <ActionCard icon="folder" title="Organise" desc="Sort decks into folders" onClick={() => go('folders')} />
+          <ActionCard icon="users" title="Shared with me" desc="Decks others sent you" onClick={() => go('shared')} />
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
+// ---------- AI hub ----------
+function draftDeck(title: string) {
+  const t = title.trim() || 'Untitled deck'
+  const source = starterSource(t)
+  const id = `new-${Date.now()}`
+  upsertDeck({ id, title: t, theme: 'dark-technical', slides: parseDeck(source).slides.length, source })
+  openDeck(id)
+}
+export function AiHub() {
+  const [prompt, setPrompt] = useState('')
+  return (
+    <div className="page">
+      <PageHead eyebrow="Assistant" title="AI" />
+
+      <div className="ai-hero">
+        <label className="ai-hero-label" htmlFor="ai-prompt">What's your deck about?</label>
+        <textarea id="ai-prompt" className="ai-prompt" rows={3} placeholder="e.g. A 10-slide intro to WebAssembly for backend engineers…"
+          value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+        <div className="ai-hero-foot">
+          <span className="ai-hint">Drafting opens in the editor, where slides, images and rewrites are AI-assisted.</span>
+          <button className="btn-primary" onClick={() => draftDeck(prompt)} disabled={!prompt.trim()}><Icon name="sparkle" /><span>Draft deck</span></button>
+        </div>
+      </div>
+
+      <Panel title="What AI can do">
+        <div className="action-grid">
+          <ActionCard icon="sparkle" title="Draft slides" desc="Generate a full deck from a topic" onClick={() => draftDeck(prompt)} />
+          <ActionCard icon="image" title="Generate images" desc="Create cover art from a prompt" onClick={() => draftDeck(prompt)} />
+          <ActionCard icon="wand" title="Rewrite & polish" desc="Tighten copy on any slide" onClick={() => draftDeck(prompt)} />
+        </div>
+      </Panel>
+
+      <Panel title="Recent activity">
+        <div className="empty-inline">
+          <Icon name="clock" />
+          <span>No AI activity yet. Draft a deck to get started.</span>
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
+// ---------- Favourites ----------
+export function Favourites({ go }: { go: Go }) {
+  const [decks, setDecks] = useState<DeckRecord[]>(loadDecks)
+  const favs = decks.filter((d) => d.fav)
+  return (
+    <div className="page">
+      <PageHead eyebrow={`${favs.length} ${favs.length === 1 ? 'deck' : 'decks'}`} title="Favourites" />
+      {favs.length ? (
+        <DeckCollection decks={favs} view="grid" onChange={setDecks} />
+      ) : (
+        <div className="lib-empty">
+          <p className="lib-empty-title">No favourites yet</p>
+          <p className="lib-empty-sub">Star a deck in your library and it will show up here for quick access.</p>
+          <button className="btn-ghost" onClick={() => go('library')}><Icon name="layers" /><span>Go to library</span></button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------- Folders ----------
+export function Folders() {
+  const [decks, setDecks] = useState<DeckRecord[]>(loadDecks)
+  const [folders, setFolders] = useState<string[]>(loadFolders)
+  const [name, setName] = useState('')
+
+  const add = () => {
+    const n = name.trim()
+    if (!n || folders.includes(n)) return
+    const next = [...folders, n]; saveFolders(next); setFolders(next); setName('')
+  }
+  const removeFolder = (f: string) => {
+    decks.filter((d) => d.folder === f).forEach((d) => setDeckFolder(d.id, undefined))
+    const next = folders.filter((x) => x !== f); saveFolders(next); setFolders(next); setDecks(loadDecks())
+  }
+  const move = (id: string, folder: string) => setDecks(setDeckFolder(id, folder || undefined))
+
+  const countIn = (f?: string) => decks.filter((d) => (d.folder || '') === (f || '')).length
+
+  return (
+    <div className="page">
+      <PageHead eyebrow={`${folders.length} ${folders.length === 1 ? 'folder' : 'folders'}`} title="Folders">
+        <div className="folder-new">
+          <input className="folder-input" placeholder="New folder name" value={name}
+            onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
+          <button className="btn-primary" onClick={add} disabled={!name.trim()}><Icon name="plus" /><span>Add</span></button>
+        </div>
+      </PageHead>
+
+      {folders.length === 0 ? (
+        <div className="lib-empty">
+          <p className="lib-empty-title">No folders yet</p>
+          <p className="lib-empty-sub">Create a folder above, then file your decks into it from the list below.</p>
+        </div>
+      ) : (
+        <div className="folder-grid">
+          <div className="folder-card unfiled"><span className="folder-ico"><Icon name="layers" /></span><span className="folder-name">Unfiled</span><span className="folder-count">{countIn()} decks</span></div>
+          {folders.map((f) => (
+            <div key={f} className="folder-card">
+              <span className="folder-ico"><Icon name="folder" /></span>
+              <span className="folder-name">{f}</span>
+              <span className="folder-count">{countIn(f)} decks</span>
+              <button className="folder-del" onClick={() => removeFolder(f)} title={`Delete ${f}`} aria-label={`Delete folder ${f}`}><Icon name="trash" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Panel title="Organise decks" desc="Assign each deck to a folder.">
+        <ul className="assign-list">
+          {decks.map((d) => (
+            <li key={d.id} className="assign-row">
+              <span className="assign-swatch" style={{ background: (THEME_META[d.theme] || THEME_META.anthropic).bg }} aria-hidden="true" />
+              <button className="assign-title" onClick={() => openDeck(d.id)}>{d.title}</button>
+              <select className="assign-select" value={d.folder || ''} onChange={(e) => move(d.id, e.target.value)} aria-label={`Folder for ${d.title}`}>
+                <option value="">Unfiled</option>
+                {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </div>
+  )
+}
+
+// ---------- Shared with me (designed mock) ----------
+const SHARED = [
+  { title: 'Q3 Platform Review', owner: 'Ana Okonkwo', theme: 'dark-technical', when: '2 days ago', role: 'Can edit' },
+  { title: 'Design System 2.0', owner: 'Marco Reyes', theme: 'light-editorial', when: 'last week', role: 'Can view' },
+  { title: 'Onboarding Redesign', owner: 'Priya Nair', theme: 'anthropic', when: 'last week', role: 'Can comment' },
+  { title: 'Infra Postmortem', owner: 'Sam Bailey', theme: 'dark-technical', when: '3 weeks ago', role: 'Can view' },
+]
+export function Shared() {
+  return (
+    <div className="page">
+      <PageHead eyebrow={`${SHARED.length} decks`} title="Shared with me" />
+      <ul className="lib-grid">
+        {SHARED.map((s) => {
+          const meta = THEME_META[s.theme] || THEME_META.anthropic
+          return (
+            <li key={s.title} className="lib-cell">
+              <div className="lib-card shared-card">
+                <span className={`lib-cover${meta.dark ? ' on-dark' : ''}`} style={{ background: meta.bg }} aria-hidden="true">
+                  <span className="lib-fold" />
+                  <span className="lib-cover-title">{s.title}</span>
+                  <span className="lib-cover-theme">{meta.name}</span>
+                </span>
+                <span className="lib-card-body">
+                  <span className="lib-card-title">{s.title}</span>
+                  <span className="shared-by"><span className="shared-avatar">{s.owner.split(' ').map((w) => w[0]).join('')}</span>{s.owner} · {s.when}</span>
+                </span>
+                <span className="shared-role">{s.role}</span>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+// ---------- Settings (real prefs) ----------
+const THEMES = [
+  { id: 'dark-technical', name: 'Dark Technical' },
+  { id: 'anthropic', name: 'Editorial Cream' },
+  { id: 'light-editorial', name: 'Light Editorial' },
+]
+export function Settings() {
+  const [name, setName] = useState(() => localStorage.getItem('dc:name') || USER.name)
+  const [ui, setUiState] = useState<UiPref>(getUiPref)
+  const [theme, setTheme] = useState(() => localStorage.getItem('dc:theme') || 'dark-technical')
+  const [saved, setSaved] = useState(false)
+
+  const setUi = (p: UiPref) => { setUiState(p); applyUi(p); localStorage.setItem('dc:ui', p) }
+  const setDefaultTheme = (t: string) => { setTheme(t); localStorage.setItem('dc:theme', t) }
+  const saveProfile = () => { localStorage.setItem('dc:name', name.trim() || USER.name); setSaved(true); setTimeout(() => setSaved(false), 1600) }
+
+  return (
+    <div className="page">
+      <PageHead eyebrow="Preferences" title="Settings" />
+
+      <Panel title="Profile">
+        <div className="field-row">
+          <label className="field"><span className="field-label">Name</span>
+            <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="field"><span className="field-label">Email</span>
+            <input className="field-input" value={USER.email} readOnly aria-readonly />
+          </label>
+        </div>
+        <button className="btn-primary" onClick={saveProfile}>{saved ? <><Icon name="check" /><span>Saved</span></> : <span>Save changes</span>}</button>
+      </Panel>
+
+      <Panel title="Appearance" desc="How the DeckCode interface looks.">
+        <div className="setting-line">
+          <span className="setting-name">Interface theme</span>
+          <div className="seg-choice">
+            {(['system', 'light', 'dark'] as UiPref[]).map((p) => (
+              <button key={p} className={`seg-opt${ui === p ? ' on' : ''}`} onClick={() => setUi(p)}>{p[0].toUpperCase() + p.slice(1)}</button>
+            ))}
+          </div>
+        </div>
+        <div className="setting-line">
+          <span className="setting-name">Default deck theme</span>
+          <select className="field-input compact" value={theme} onChange={(e) => setDefaultTheme(e.target.value)}>
+            {THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </div>
+      </Panel>
+
+      <Panel title="Account">
+        <div className="setting-line"><span className="setting-name">Plan</span><span className="plan-chip">{USER.plan}</span></div>
+        <button className="btn-danger">Delete account</button>
+      </Panel>
+    </div>
+  )
+}
+
+// ---------- Billing (designed mock) ----------
+const FEATURES_FREE = ['Unlimited decks', 'Markdown editor', 'Present in browser', 'PDF export']
+const FEATURES_PRO = ['Everything in Free', 'Remove watermark', 'AI drafting & images', 'Custom brand kit', 'Shared team folders']
+export function Billing() {
+  const decks = loadDecks().length
+  const LIMIT = 3
+  const used = Math.min(decks, LIMIT)
+  return (
+    <div className="page">
+      <PageHead eyebrow="Plan & usage" title="Billing" />
+
+      <div className="plan-row">
+        <div className="plan-card current">
+          <span className="plan-tag">Current</span>
+          <h3 className="plan-name">Free</h3>
+          <p className="plan-price">$0<span>/mo</span></p>
+          <ul className="plan-features">{FEATURES_FREE.map((f) => <li key={f}><Icon name="check" />{f}</li>)}</ul>
+        </div>
+        <div className="plan-card pro">
+          <h3 className="plan-name">Pro</h3>
+          <p className="plan-price">$12<span>/mo</span></p>
+          <ul className="plan-features">{FEATURES_PRO.map((f) => <li key={f}><Icon name="check" />{f}</li>)}</ul>
+          <button className="btn-primary block">Upgrade to Pro</button>
+        </div>
+      </div>
+
+      <Panel title="Usage this month">
+        <div className="usage">
+          <div className="usage-head"><span>AI drafts</span><span className="muted-line">{used} / {LIMIT} on Free</span></div>
+          <div className="usage-bar"><span style={{ width: `${(used / LIMIT) * 100}%` }} /></div>
+          <p className="usage-note">Upgrade to Pro for unlimited AI drafting and image generation.</p>
+        </div>
+      </Panel>
+
+      <Panel title="Invoices">
+        <div className="empty-inline"><Icon name="card" /><span>No invoices yet — you're on the Free plan.</span></div>
+      </Panel>
+    </div>
+  )
+}
