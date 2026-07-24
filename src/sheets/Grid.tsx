@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addr, cellDisplay, colToNum, makeEvaluator, numToCol, isNumeric, type NumFmt, type Sheet, type Workbook } from './formula.ts'
+import { addr, cellDisplay, colToNum, getEngine, numToCol, isNumeric, type NumFmt, type Sheet, type Workbook } from './formula.ts'
 import { setCell, setFormat, mapSheet } from './store.ts'
 
 const ROW_H = 30
@@ -20,7 +20,9 @@ const FILLS = ['', '#f5e9e2', '#e9efe6', '#eae6f0', '#f0ece0', '#e4e9f0']
 
 export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string; onChange: (wb: Workbook) => void }) {
   const sheet = wb.sheets.find((s) => s.id === sheetId)!
-  const ev = useMemo(() => makeEvaluator(wb), [wb])
+  // No useMemo: the engine is keyed on wb.id and diffs the incoming Workbook itself, so its
+  // cache survives the new-Workbook-per-keystroke pattern that used to discard the whole memo.
+  const ev = getEngine(wb)
   const [sel, setSel] = useState<Sel>({ ar: 0, ac: 0, fr: 0, fc: 0 })
   const [edit, setEdit] = useState<{ a1: string; text: string; src: 'grid' | 'bar' } | null>(null)
   const [scrollTop, setScrollTop] = useState(0)
