@@ -306,3 +306,11 @@
 .db-tl-name { flex: none; width: 9.4rem; font: 500 0.82rem var(--c-sans); color: var(--c-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .db-tl-track { position: relative; flex: 1; height: 1.4rem; background: var(--c-surface-soft); border-radius: 20px; }
 .db-tl-bar { position: absolute; top: 0.2rem; height: 1rem; background: var(--c-primary); border-radius: 20px; min-width: 4px; }
+
+/* live collaborators on a doc */
+.doc-peers { display: inline-flex; align-items: center; gap: -0.3rem; margin-left: 0.6rem; }
+.doc-peer { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-left: -0.3rem; border-radius: 50%; border: 2px solid var(--c-canvas); color: #fff; font: 600 0.62rem var(--c-sans); }
+.doc-peer-more { background: var(--c-muted-soft); }
+/* remote carets, rendered by CollaborationCaret */
+.collaboration-carets__caret { position: relative; border-left: 1px solid; border-right: 1px solid; margin-left: -1px; margin-right: -1px; word-break: normal; pointer-events: none; }
+.collaboration-carets__label { position: absolute; top: -1.4em; left: -1px; padding: 0.1rem 0.3rem; border-radius: 3px 3px 3px 0; color: #fff; font: 600 0.66rem var(--c-sans); white-space: nowrap; user-select: none; }

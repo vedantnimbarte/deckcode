@@ -32,6 +32,7 @@ services:
       DATABASE_URL: postgres://deckcode:deckcode@postgres:5432/deckcode?sslmode=disable
       PORT: '8080'
       DIST_DIR: /app/dist
+      COLLAB_URL: http://collab:1234
       ASSETS_DIR: /app/assets
       COOKIE_SECURE: 'false' # plain http locally; set true behind TLS
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -55,6 +56,7 @@ services:
     command: sh -c "npm ci --omit=dev --ignore-scripts && npx tsx server/collab-server.ts"
     environment:
       COLLAB_PORT: '1234'
+      COLLAB_HOST: '0.0.0.0' # inside the compose network only; no port is published
       YPERSISTENCE: /data/boards-collab-db
     volumes:
       - .:/src

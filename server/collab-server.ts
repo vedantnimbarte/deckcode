@@ -15,11 +15,20 @@ setPersistence({
   bindState: async (docName: string, ydoc: Y.Doc) => {
     const persisted = await ldb.getYDoc(docName)
     Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(persisted))
-    ydoc.on('update', (update: Uint8Array) => ldb.storeUpdate(docName, update))
+    // writeState was an empty no-op and nothing ever compacted, so the update log grew without
+    // bound. Flush a merged snapshot every so often and drop the superseded updates.
+    let sinceFlush = 0
+    ydoc.on('update', (update: Uint8Array) => {
+      void ldb.storeUpdate(docName, update)
+      if (++sinceFlush >= 200) { sinceFlush = 0; void ldb.flushDocument(docName) }
+    })
   },
-  writeState: async () => {},
+  writeState: async (docName: string) => { await ldb.flushDocument(docName) },
 })
 
-const wss = new WebSocketServer({ port })
+// Bound to localhost: this process no longer faces the network. The Go server authenticates
+// /collab/{room} against the session cookie and content_level, then reverse-proxies here.
+const host = process.env.COLLAB_HOST || '127.0.0.1'
+const wss = new WebSocketServer({ port, host })
 wss.on('connection', (conn, req) => setupWSConnection(conn, req))
-wss.on('listening', () => console.log(`Boards collab server → ws://localhost:${port} (persist: ${dir})`))
+wss.on('listening', () => console.log(`Collab server → ws://${host}:${port} (persist: ${dir}); reachable via the Go /collab proxy`))

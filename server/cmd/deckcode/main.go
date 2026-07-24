@@ -67,6 +67,9 @@ func main() {
 	api.SyncRoutes(mux, pool)
 	api.TeamSvc{Pool: pool, Mail: authSvc.Mail}.Routes(mux)
 	api.SearchRoutes(mux, pool)
+	if err := api.CollabRoutes(mux, pool, env("COLLAB_URL", "http://localhost:1234")); err != nil {
+		log.Fatalf("collab proxy: %v", err)
+	}
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		if err := pool.Ping(r.Context()); err != nil {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)

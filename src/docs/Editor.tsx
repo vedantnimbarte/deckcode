@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import StarterKit from '@tiptap/starter-kit'
@@ -8,6 +8,10 @@ import TaskItem from '@tiptap/extension-task-item'
 import Image from '@tiptap/extension-image'
 import { TableKit } from '@tiptap/extension-table'
 import { SlashCommand, useSlash } from './slash.ts'
+import Collaboration from '@tiptap/extension-collaboration'
+import CollaborationCaret from '@tiptap/extension-collaboration-caret'
+import { connectDoc } from './collab.ts'
+import type { Presence } from '../shell/presence.ts'
 import { SheetChart } from './sheetChartNode.tsx'
 import { patchDoc, type DocRecord } from './store.ts'
 
@@ -37,11 +41,21 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
   const titleTimer = useRef<ReturnType<typeof setTimeout>>()
   const coverInput = useRef<HTMLInputElement>(null)
 
+  // One connection per open doc. null means collaboration is off, and everything below falls
+  // back to exactly the previous single-player behaviour.
+  const collab = useMemo(() => connectDoc(doc.id), [doc.id])
+  useEffect(() => () => collab?.destroy(), [collab])
+  const [peers, setPeers] = useState<Presence[]>([])
+  useEffect(() => { collab?.onPresence(setPeers) }, [collab])
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         codeBlock: { HTMLAttributes: { class: 'doc-code' } },
         link: { openOnClick: false, HTMLAttributes: { rel: 'noopener' } },
+        // StarterKit v3 bundles undo/redo. Leaving it on alongside Collaboration gives two
+        // competing history plugins, and Ctrl-Z starts undoing other people's edits.
+        ...(collab ? { undoRedo: false as const } : {}),
       }),
       Placeholder.configure({
         placeholder: ({ node }) => (node.type.name === 'heading' ? 'Heading' : "Type '/' for commands, or just write…"),
@@ -52,8 +66,16 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
       TableKit.configure({ table: { resizable: true } }),
       SheetChart,
       SlashCommand,
+      ...(collab
+        ? [
+            Collaboration.configure({ document: collab.doc }),
+            CollaborationCaret.configure({ provider: collab.provider, user: { name: collab.me.name, color: collab.me.color } }),
+          ]
+        : []),
     ],
-    content: (doc.content as object) || '',
+    // Never pass both `content` and Collaboration: Yjs owns the initial state, and seeding
+    // through content would duplicate the document on every join. Seeding happens in onCreate.
+    ...(collab ? {} : { content: (doc.content as object) || '' }),
     editorProps: {
       attributes: { class: 'doc-prose' },
       handlePaste: (_view, event) => {
@@ -79,7 +101,18 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
         patchDoc(doc.id, { content: json })
       }, 500)
     },
-    onCreate: ({ editor }) => { const t = editor.getText().trim(); setWords(t ? t.split(/\s+/).length : 0) },
+    onCreate: ({ editor }) => {
+      const t = editor.getText().trim()
+      setWords(t ? t.split(/\s+/).length : 0)
+      if (!collab) return
+      void collab.whenSynced.then(() => {
+        // First client into an empty room seeds from the stored snapshot; afterwards Yjs wins.
+        // Seeding here rather than via `content` is what stops the doc duplicating on each join.
+        if (collab.doc.getXmlFragment('default').length === 0 && doc.content) {
+          editor.commands.setContent(doc.content as object)
+        }
+      })
+    },
   })
 
   const setCoverImage = async (file: File) => {
@@ -146,7 +179,19 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
           </BubbleMenu>
         )}
         <EditorContent editor={editor} />
-        <p className="doc-wordcount">{words} {words === 1 ? 'word' : 'words'}</p>
+        <p className="doc-wordcount">
+          {words} {words === 1 ? 'word' : 'words'}
+          {!!peers.length && (
+            <span className="doc-peers" title={peers.map((p) => p.name).join(', ')}>
+              {peers.slice(0, 4).map((p) => (
+                <span key={p.userId} className="doc-peer" style={{ background: p.color }}>
+                  {(p.name || '?').slice(0, 1).toUpperCase()}
+                </span>
+              ))}
+              {peers.length > 4 && <span className="doc-peer doc-peer-more">+{peers.length - 4}</span>}
+            </span>
+          )}
+        </p>
       </div>
 
       {slash.open && slash.rect && slash.items.length > 0 && (
