@@ -7,23 +7,26 @@ import { SheetsApp } from '../sheets/SheetsApp.tsx'
 import { DashApp } from '../dash/DashApp.tsx'
 import { BoardsApp } from '../boards/BoardsApp.tsx'
 import { CommandPalette } from '../shell/CommandPalette.tsx'
+import { Tooltip } from '../shell/Tooltip.tsx'
 
 export const USER = { name: 'Vedant Nimbarte', email: 'nimbartevedant@gmail.com', plan: 'Free' }
 
 type View = 'dashboard' | 'ai' | 'library' | 'docs' | 'sheets' | 'dashboards' | 'boards' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing'
 
-const NAV: { id: View; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
+// `gap` opens space above an item — with the labels gone, that spacing is the only
+// thing left separating workspaces from organisation from account.
+const NAV: { id: View; label: string; icon: Parameters<typeof Icon>[0]['name']; gap?: true }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'home' },
   { id: 'ai', label: 'AI', icon: 'sparkle' },
-  { id: 'library', label: 'Library', icon: 'layers' },
+  { id: 'library', label: 'Library', icon: 'layers', gap: true },
   { id: 'docs', label: 'Docs', icon: 'doc' },
   { id: 'sheets', label: 'Sheets', icon: 'table' },
   { id: 'dashboards', label: 'Dashboards', icon: 'chart' },
   { id: 'boards', label: 'Boards', icon: 'grid' },
-  { id: 'favourites', label: 'Favourites', icon: 'star' },
+  { id: 'favourites', label: 'Favourites', icon: 'star', gap: true },
   { id: 'folders', label: 'Folders', icon: 'folder' },
   { id: 'shared', label: 'Shared with me', icon: 'users' },
-  { id: 'settings', label: 'Settings', icon: 'gear' },
+  { id: 'settings', label: 'Settings', icon: 'gear', gap: true },
   { id: 'billing', label: 'Billing', icon: 'card' },
 ]
 
@@ -67,25 +70,31 @@ export function Shell({ initialView }: { initialView: string }) {
   return (
     <div className="shell">
       <aside className="shell-nav">
-        <a className="shell-brand" href={location.pathname} title="Open deck">
-          <img className="spike" src="/logo.png" width="26" height="26" alt="" aria-hidden="true" />
-          <span className="brand-name">DeckCode</span>
-        </a>
+        <Tooltip label="Open deck" side="right">
+          <a className="shell-brand" href={location.pathname}>
+            <img className="spike" src="/logo.png" width="26" height="26" alt="" aria-hidden="true" />
+          </a>
+        </Tooltip>
         <nav className="shell-links">
           {NAV.map((n) => (
-            <button key={n.id} className={`shell-link${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)} aria-current={view === n.id ? 'page' : undefined}>
-              <Icon name={n.icon} />
-              <span>{n.label}</span>
-            </button>
+            <Tooltip key={n.id} label={n.label} side="right">
+              <button
+                className={`shell-link${view === n.id ? ' on' : ''}${n.gap ? ' gap' : ''}`}
+                onClick={() => go(n.id)}
+                aria-current={view === n.id ? 'page' : undefined}
+              >
+                <Icon name={n.icon} />
+              </button>
+            </Tooltip>
           ))}
         </nav>
-        <div className="shell-user">
-          <span className="shell-avatar" aria-hidden="true">{USER.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
-          <span className="shell-user-meta">
-            <span className="shell-user-name">{USER.name}</span>
-            <button className="shell-user-plan" onClick={() => go('billing')}>{USER.plan} plan</button>
-          </span>
-        </div>
+        {/* Explicit aria-label: the visible chip can lean on a dot separator, the
+            announced name shouldn't, and it has to say where the click goes. */}
+        <Tooltip label={`${USER.name} · ${USER.plan} plan`} side="right">
+          <button className="shell-avatar" onClick={() => go('billing')} aria-label={`${USER.name}, ${USER.plan} plan. Open billing`}>
+            {USER.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}
+          </button>
+        </Tooltip>
       </aside>
       <main className="shell-main">
         <Page go={go} />

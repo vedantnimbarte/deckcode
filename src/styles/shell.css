@@ -1,4 +1,30 @@
-/* Shell glue — command palette + the unified content collection (decks/docs/sheets/dashboards). */
+/* Shell glue — tooltip + command palette + the unified content collection (decks/docs/sheets/dashboards). */
+
+/* ---- tooltip (shared; see shell/Tooltip.tsx) ----
+   Solid ink chip. On light chrome --c-dark sits well below the cream canvas; on dark
+   chrome it would sink under it, so the chip steps up to the elevated surface instead. */
+:root { --tip-bg: var(--c-dark); }
+:root[data-ui='dark'] { --tip-bg: var(--c-dark-elevated); }
+
+.tip {
+  position: fixed; z-index: 400; pointer-events: none; width: max-content; white-space: nowrap;
+  padding: 0.32rem 0.58rem; border-radius: 6px;
+  background: var(--tip-bg); color: var(--c-on-dark);
+  font: 500 0.78rem/1.35 var(--c-sans); letter-spacing: 0.01em;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--c-dark) 28%, transparent);
+  animation: tip-in 0.12s ease-out;
+}
+.tip::after { content: ''; position: absolute; width: 7px; height: 7px; background: var(--tip-bg); transform: rotate(45deg); }
+/* The translate places the chip; `scale` animates separately so the two don't fight. */
+.tip-right { transform: translateY(-50%); transform-origin: left center; }
+.tip-left { transform: translate(-100%, -50%); transform-origin: right center; }
+.tip-top { transform: translate(-50%, -100%); transform-origin: center bottom; }
+.tip-bottom { transform: translate(-50%, 0); transform-origin: center top; }
+.tip-right::after { left: -3px; top: 50%; margin-top: -3.5px; }
+.tip-left::after { right: -3px; top: 50%; margin-top: -3.5px; }
+.tip-top::after { bottom: -3px; left: 50%; margin-left: -3.5px; }
+.tip-bottom::after { top: -3px; left: 50%; margin-left: -3.5px; }
+@keyframes tip-in { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
 
 /* ---- Cmd-K palette ---- */
 .cmdk-scrim { position: fixed; inset: 0; z-index: 200; background: color-mix(in srgb, var(--c-dark) 40%, transparent); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
@@ -75,4 +101,4 @@
 .share-bad { color: var(--c-muted); font: 1rem var(--c-sans); padding: 3rem 0; text-align: center; }
 .share-sheet .dtable th { background: var(--c-surface-soft); }
 
-@media (prefers-reduced-motion: reduce) { .coll-card, .doc-embed-tools { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .coll-card, .doc-embed-tools { transition: none; } .tip { animation: none; } }

@@ -462,30 +462,31 @@ kbd { font: 0.72rem var(--c-mono); background: var(--c-surface-card); border: 1p
 
 /* ================= app shell (dashboard / ai / library / …) ================= */
 .shell { display: flex; height: 100%; background: var(--c-canvas); color: var(--c-ink); }
+/* Icon rail — every label lives in a tooltip (shell/Tooltip.tsx), never inline. */
 .shell-nav {
-  width: 236px; flex: none; display: flex; flex-direction: column; gap: 0.15rem;
-  padding: 0.9rem 0.7rem; background: var(--c-surface-soft); border-right: 1px solid var(--c-hairline);
+  width: 64px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+  padding: 0.9rem 0.5rem 0.8rem; background: var(--c-surface-soft); border-right: 1px solid var(--c-hairline);
 }
-.shell-brand { display: flex; align-items: center; gap: 0.55rem; padding: 0.35rem 0.5rem 0.9rem; text-decoration: none; }
+.shell-brand { display: grid; place-items: center; width: 40px; height: 40px; flex: none; margin-bottom: 0.7rem; border-radius: var(--c-r-md); text-decoration: none; }
 .shell-brand .spike { flex: none; }
-.shell-links { display: flex; flex-direction: column; gap: 2px; }
+.shell-links { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.shell-links::-webkit-scrollbar { display: none; }
 .shell-link {
-  display: flex; align-items: center; gap: 0.7rem; width: 100%; padding: 0.55rem 0.65rem;
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0;
   border: 0; border-radius: var(--c-r-md); background: transparent; cursor: pointer;
-  font: 500 0.9rem var(--c-sans); color: var(--c-body); text-align: left;
-  transition: background 0.12s ease, color 0.12s ease;
+  color: var(--c-body); transition: background 0.12s ease, color 0.12s ease;
 }
+.shell-link.gap { margin-top: 0.55rem; }
 .shell-link svg { color: var(--c-muted); flex: none; transition: color 0.12s ease; }
 .shell-link:hover { background: color-mix(in oklab, var(--c-ink) 5%, transparent); color: var(--c-ink); }
 .shell-link:hover svg { color: var(--c-body); }
 .shell-link.on { background: color-mix(in oklab, var(--c-primary) 12%, transparent); color: var(--c-primary-active); }
 .shell-link.on svg { color: var(--c-primary); }
-.shell-user { margin-top: auto; display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.5rem 0.2rem; border-top: 1px solid var(--c-hairline); }
-.shell-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--c-primary); color: var(--c-on-primary); font: 600 0.72rem var(--c-sans); }
-.shell-user-meta { display: flex; flex-direction: column; min-width: 0; }
-.shell-user-name { font: 500 0.84rem var(--c-sans); color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shell-user-plan { align-self: flex-start; padding: 0; border: 0; background: transparent; cursor: pointer; font: 0.72rem var(--c-mono); color: var(--c-muted); }
-.shell-user-plan:hover { color: var(--c-primary); }
+.shell-avatar {
+  margin-top: auto; display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: var(--c-primary); color: var(--c-on-primary); font: 600 0.72rem var(--c-sans);
+}
 .shell-main { flex: 1; min-width: 0; overflow-y: auto; }
 
 /* page frame + head */
@@ -609,25 +610,23 @@ kbd { font: 0.72rem var(--c-mono); background: var(--c-surface-card); border: 1p
 .usage-bar span { display: block; height: 100%; background: var(--c-primary); border-radius: 999px; }
 .usage-note { margin-top: 0.6rem; font: 0.82rem var(--c-sans); color: var(--c-muted); }
 
-.shell-link:focus-visible, .btn-primary:focus-visible, .btn-ghost:focus-visible, .btn-danger:focus-visible,
+.shell-link:focus-visible, .shell-brand:focus-visible, .shell-avatar:focus-visible,
+.btn-primary:focus-visible, .btn-ghost:focus-visible, .btn-danger:focus-visible,
 .link-btn:focus-visible, .action-card:focus-visible, .seg-opt:focus-visible, .lib-fav:focus-visible {
   outline: 2px solid var(--c-primary); outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) { .action-card, .shell-link { transition: none; } .action-card:hover { transform: none; } }
 
-/* responsive: collapse the nav to an icon rail, then to a top strip */
-@media (max-width: 900px) {
-  .shell-nav { width: 60px; padding: 0.8rem 0.4rem; }
-  .shell-link span, .brand-name, .shell-user-meta { display: none; }
-  .shell-link { justify-content: center; }
-  .shell-brand { justify-content: center; padding: 0.35rem 0 0.9rem; }
-  .shell-user { justify-content: center; }
-}
+/* responsive: the rail lies down into a top strip on phones.
+   ponytail: strip tooltips still open to the right, where they can cover the next
+   icon — harmless today because touch pointers never open one. Give Tooltip a
+   side="bottom" here if a narrow non-touch viewport ever matters. */
 @media (max-width: 560px) {
   .shell { flex-direction: column; }
   .shell-nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--c-hairline); padding: 0.4rem; }
-  .shell-brand, .shell-user { display: none; }
-  .shell-links { flex-direction: row; }
+  .shell-brand, .shell-avatar { display: none; }
+  .shell-links { flex-direction: row; overflow-y: visible; }
+  .shell-link.gap { margin-top: 0; margin-left: 0.55rem; }
 }
 
 /* ---- print (PDF via Ctrl-P on /?print) ---- */
