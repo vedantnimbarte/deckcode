@@ -9,11 +9,12 @@ import { BoardsApp } from '../boards/BoardsApp.tsx'
 import { CommandPalette } from '../shell/CommandPalette.tsx'
 import { Tooltip } from '../shell/Tooltip.tsx'
 import { UserMenu } from '../shell/UserMenu.tsx'
+import { TeamsPage, useInviteRedemption } from '../shell/TeamsPage.tsx'
 
 // Signed-in user comes from the session — re-exported so pages keep a single import site.
 export { getUser } from '../auth/session.ts'
 
-type View = 'dashboard' | 'ai' | 'library' | 'docs' | 'sheets' | 'dashboards' | 'boards' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing'
+type View = 'dashboard' | 'ai' | 'library' | 'docs' | 'sheets' | 'dashboards' | 'boards' | 'favourites' | 'folders' | 'shared' | 'teams' | 'settings' | 'billing'
 
 // `gap` opens space above an item — with the labels gone, that spacing is the only
 // thing left separating workspaces from organisation from account.
@@ -28,13 +29,14 @@ const NAV: { id: View; label: string; icon: Parameters<typeof Icon>[0]['name']; 
   { id: 'favourites', label: 'Favourites', icon: 'star', gap: true },
   { id: 'folders', label: 'Folders', icon: 'folder' },
   { id: 'shared', label: 'Shared with me', icon: 'users' },
+  { id: 'teams', label: 'Teams', icon: 'users' },
   { id: 'settings', label: 'Settings', icon: 'gear', gap: true },
   { id: 'billing', label: 'Billing', icon: 'card' },
 ]
 
 const PAGES: Record<View, ComponentType<{ go: (v: View) => void }>> = {
   dashboard: Dashboard, ai: AiHub, library: LibraryPage, docs: DocsApp, sheets: SheetsApp, dashboards: DashApp, boards: BoardsApp, favourites: Favourites,
-  folders: Folders, shared: Shared, settings: Settings, billing: Billing,
+  folders: Folders, shared: Shared, teams: TeamsPage, settings: Settings, billing: Billing,
 }
 
 const normalize = (v: string | null): View => (v && v in PAGES ? (v as View) : 'dashboard')
@@ -54,6 +56,9 @@ export function PageHead({ eyebrow, title, children }: { eyebrow: string; title:
 
 export function Shell({ initialView }: { initialView: string }) {
   const [view, setView] = useState<View>(() => normalize(initialView))
+  // An ?invite=<token> link is redeemed as soon as a session exists, then stripped from the URL
+  // so a refresh does not try to redeem it twice.
+  useInviteRedemption(() => setView('teams'))
 
   const go = (v: View) => {
     setView(v)

@@ -148,3 +148,15 @@
   .user-pop { bottom: auto; top: calc(100% + 0.4rem); left: auto; right: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .user-pop { animation: none; } }
+
+/* ---- teams ---- */
+.teams-tabs { margin-bottom: 1.2rem; }
+.teams-count { font: 500 0.7rem var(--c-mono); color: var(--c-muted-soft); margin-left: 0.35rem; }
+.teams-actions { display: inline-flex; gap: 0.4rem; }
+.teams-actions button { border: 1px solid var(--c-hairline); background: var(--c-canvas); border-radius: var(--c-r-sm); cursor: pointer; padding: 0.3rem 0.7rem; font: 500 0.8rem var(--c-sans); color: var(--c-body); }
+.teams-actions button:hover { border-color: var(--c-primary); color: var(--c-primary); }
+.teams-err { color: #c0392b; font: 500 0.88rem var(--c-sans); margin: 0 0 1rem; }
+.teams-note { color: var(--c-primary); font: 500 0.88rem var(--c-sans); margin: 0 0 1rem; }
+.teams-invites { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+.teams-invites li { display: flex; align-items: center; gap: 0.5rem; font: 0.86rem var(--c-sans); color: var(--c-body); }
+.teams-exp { margin-left: auto; font: 0.76rem var(--c-mono); color: var(--c-muted-soft); }

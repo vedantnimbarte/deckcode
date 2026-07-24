@@ -76,9 +76,13 @@ func SyncRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 func applyOp(r *http.Request, pool *pgxpool.Pool, userID string, op Op, initial bool) error {
 	ctx := r.Context()
 	if op.Op == "del" {
+		// Only someone who could edit it may delete it.
+		if Level(ctx, pool, userID, op.ID) < LevelEdit {
+			return nil
+		}
 		_, err := pool.Exec(ctx,
-			`update content set deleted_at = now(), seq = nextval('content_seq_seq'), updated_by = $3
-			 where id = $1 and owner_id = $2`, op.ID, userID, userID)
+			`update content set deleted_at = now(), seq = nextval('content_seq_seq'), updated_by = $2
+			 where id = $1`, op.ID, userID)
 		return err
 	}
 
@@ -122,8 +126,11 @@ func applyOp(r *http.Request, pool *pgxpool.Pool, userID string, op Op, initial 
 	case err != nil:
 		return err
 	default:
-		if owner != userID {
-			return nil // phase 3 replaces this with a real permission check
+		// A stranger's write is dropped rather than errored: one rejected op must not fail the
+		// whole batch. Owner, team member and one-off share all resolve through content_level.
+		_ = owner
+		if Level(ctx, pool, userID, op.ID) < LevelEdit {
+			return nil
 		}
 		if curRev != op.Rev {
 			if _, err := tx.Exec(ctx, `
@@ -147,7 +154,7 @@ func pull(r *http.Request, pool *pgxpool.Pool, userID string, cursor int64) ([]C
 	rows, err := pool.Query(r.Context(), `
 		select kind, id, case when deleted_at is null then data else null end, rev, seq, deleted_at is not null
 		from content
-		where owner_id = $1 and seq > $2
+		where seq > $2 and content_level($1, id) > 0
 		order by seq asc
 		limit 500`, userID, cursor)
 	if err != nil {
