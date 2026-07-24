@@ -76,7 +76,12 @@ const PROMPTS: Record<string, string> = {
   design: 'Suggest concrete visual/structure improvements for this slide — layout, emphasis, what to turn into a diagram or code. Be brief and specific.',
 }
 
-// Dev-only endpoint: browser POSTs {action, slide}; we call Claude with the key from .env.
+// Dev-only endpoint. Two callers, two shapes, both valid:
+//   src/ai/client.ts posts {action, slide}  — the deck panel's four fixed actions
+//   src/shell/ai.ts  posts {instr,  slide}  — Docs' "Ask AI", where the user types the instruction
+// The handler used to read only `action`, so every free-text call 400'd. Accept either.
+const MAX_INSTR = 2000
+
 function aiProxy(): Plugin {
   return {
     name: 'deckcode-ai',
@@ -88,10 +93,10 @@ function aiProxy(): Plugin {
         req.on('end', async () => {
           res.setHeader('content-type', 'application/json')
           try {
-            const { action, slide } = JSON.parse(body || '{}')
+            const { action, instr: custom, slide } = JSON.parse(body || '{}')
             const key = envVal('ANTHROPIC_API_KEY')
             if (!key) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'ANTHROPIC_API_KEY not set in .env' })) }
-            const instr = PROMPTS[action as string]
+            const instr = PROMPTS[action as string] || (typeof custom === 'string' ? custom.trim().slice(0, MAX_INSTR) : '')
             if (!instr || typeof slide !== 'string') { res.statusCode = 400; return res.end(JSON.stringify({ error: 'bad request' })) }
             const client = new Anthropic({ apiKey: key })
             const r = await client.messages.create({
