@@ -1,6 +1,7 @@
 // Board registry — single localStorage array (boards are metadata-sized), mirrored to disk at
 // boards/<id>.json via /api/boards in dev. Mirrors src/dash/store.ts exactly.
 import type { AnyNode, Board } from './types.ts'
+import { queue } from '../shell/sync.ts'
 
 const KEY = 'dc:boards'
 export const uid = () => (crypto.randomUUID?.() || `b${Math.random().toString(36).slice(2)}${Date.now()}`)
@@ -12,10 +13,12 @@ const save = (l: Board[]) => localStorage.setItem(KEY, JSON.stringify(l))
 export const getBoard = (id: string): Board | undefined => loadBoards().find((b) => b.id === id)
 
 function persist(b: Board) {
+  queue('board', b.id)
   if (!import.meta.env.DEV) return
   fetch('/api/boards', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ board: b }) }).catch(() => {})
 }
 function persistDelete(id: string) {
+  queue('board', id, 'del')
   if (!import.meta.env.DEV) return
   fetch('/api/boards', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ del: id }) }).catch(() => {})
 }

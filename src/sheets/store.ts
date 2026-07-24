@@ -4,6 +4,7 @@
 // ponytail: localStorage caps ~5MB total — fine for typical sheets; move to IndexedDB if a user
 // imports a huge workbook and hits QuotaExceededError.
 import type { Cell, CellFormat, Sheet, Workbook } from './formula.ts'
+import { queue } from '../shell/sync.ts'
 
 export type WorkbookMeta = { id: string; name: string; updatedAt: number; sheets: number; fav?: boolean; folder?: string }
 
@@ -21,10 +22,12 @@ export function getWorkbook(id: string): Workbook | undefined {
 }
 
 function persist(wb: Workbook) {
+  queue('sheet', wb.id)
   if (!import.meta.env.DEV) return
   fetch('/api/sheets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workbook: wb }) }).catch(() => {})
 }
 function persistDelete(id: string) {
+  queue('sheet', id, 'del')
   if (!import.meta.env.DEV) return
   fetch('/api/sheets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ del: id }) }).catch(() => {})
 }

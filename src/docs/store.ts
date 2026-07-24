@@ -65,6 +65,7 @@ export type DocRecord = {
 }
 
 import { migrateDb } from './db.ts'
+import { queue } from '../shell/sync.ts'
 
 const KEY = 'dc:docs'
 
@@ -92,10 +93,12 @@ export const childrenOf = (parent?: string): DocRecord[] =>
 
 // Mirror one record to disk (dev only; no-op / ignored failure in prod build preview).
 function persist(rec: DocRecord) {
+  queue('doc', rec.id)
   if (!import.meta.env.DEV) return
   fetch('/api/docs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc: rec }) }).catch(() => {})
 }
 function persistDelete(id: string) {
+  queue('doc', id, 'del')
   if (!import.meta.env.DEV) return
   fetch('/api/docs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ del: id }) }).catch(() => {})
 }

@@ -2,6 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import { hydrateSession } from './auth/session.ts'
+import * as sync from './shell/sync.ts'
+import { registerDocText } from './shell/sync.ts'
+import { docText } from './docs/plaintext.ts'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import '@fontsource/cormorant-garamond/400.css'
@@ -20,12 +23,17 @@ import './styles/auth.css'
 // all run during render, so they need a settled answer rather than a loading state threaded
 // through every component. Chained rather than top-level await: Vite's default build target
 // (es2020) does not support the latter, and raising the target for one call is not worth it.
-void hydrateSession().then(() => {
+void hydrateSession().then((account) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,
   )
+  // Sync only runs for a signed-in user; signed out, the app is purely local as before.
+  if (account) {
+    registerDocText(docText)
+    sync.start()
+  }
 })
 
 // Offline support (production only — avoids caching the dev server).

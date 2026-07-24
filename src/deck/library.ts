@@ -6,6 +6,8 @@
 // stored source — it resolves to the imported file; every other deck carries its own.
 export type DeckRecord = { id: string; title: string; theme: string; slides: number; updatedAt: number; source?: string; fav?: boolean; folder?: string }
 
+import { queue } from '../shell/sync.ts'
+
 const KEY = 'dc:decks'
 const VIEW_KEY = 'dc:libview'
 const FOLDERS_KEY = 'dc:folders'
@@ -30,6 +32,11 @@ function save(list: DeckRecord[]) {
   localStorage.setItem(KEY, JSON.stringify(list))
 }
 
+// Decks were the ONE store with no server mirror — there is no /api/decks, and a deck reached
+// disk only via the single bundled deck.md. They now queue like every other kind.
+const persist = (id: string) => queue('deck', id)
+const persistDelete = (id: string) => queue('deck', id, 'del')
+
 // Insert or update by id; bumps updatedAt. Returns the full list.
 export function upsertDeck(rec: Omit<DeckRecord, 'updatedAt'>): DeckRecord[] {
   const list = loadDecks()
@@ -38,6 +45,7 @@ export function upsertDeck(rec: Omit<DeckRecord, 'updatedAt'>): DeckRecord[] {
   if (i >= 0) list[i] = { ...list[i], ...rec, updatedAt: at }
   else list.unshift({ ...rec, updatedAt: at })
   save(list)
+  persist(rec.id)
   return list
 }
 
@@ -47,13 +55,14 @@ export const getDeck = (id: string): DeckRecord | undefined => loadDecks().find(
 export function patchDeck(id: string, patch: Partial<DeckRecord>): DeckRecord[] {
   const list = loadDecks()
   const i = list.findIndex((d) => d.id === id)
-  if (i >= 0) { list[i] = { ...list[i], ...patch, updatedAt: Date.now() }; save(list) }
+  if (i >= 0) { list[i] = { ...list[i], ...patch, updatedAt: Date.now() }; save(list); persist(id) }
   return list
 }
 
 export function removeDeck(id: string): DeckRecord[] {
   const list = loadDecks().filter((d) => d.id !== id)
   save(list)
+  persistDelete(id)
   return list
 }
 
