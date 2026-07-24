@@ -82,6 +82,31 @@ export function setCell(wb: Workbook, sheetId: string, a1: string, patch: Partia
     return { ...s, cells }
   })
 }
+/**
+ * Write many cells in ONE copy of the cells record. setCell in a loop was O(n·cells) — it
+ * shallow-copied the whole record per cell — which is what made clear, replace-all, paste and
+ * fill slow on large sheets. Passing `undefined` as the patch clears the cell.
+ */
+export function setCells(wb: Workbook, sheetId: string, entries: [string, Partial<Cell> | undefined][]): Workbook {
+  if (!entries.length) return wb
+  return mapSheet(wb, sheetId, (s) => {
+    const cells = { ...s.cells }
+    for (const [a1, patch] of entries) {
+      if (!patch) { delete cells[a1]; continue }
+      const next: Cell = { ...(cells[a1] || { v: '' }), ...patch }
+      if ((next.v === '' || next.v == null) && !next.f) delete cells[a1]
+      else cells[a1] = next
+    }
+    return { ...s, cells }
+  })
+}
+
+export const setFreeze = (wb: Workbook, sheetId: string, freeze: { rows: number; cols: number }): Workbook =>
+  mapSheet(wb, sheetId, (s) => ({ ...s, freeze: freeze.rows || freeze.cols ? freeze : undefined }))
+
+export const setCF = (wb: Workbook, sheetId: string, cf: Sheet['cf']): Workbook =>
+  mapSheet(wb, sheetId, (s) => ({ ...s, cf: cf && cf.length ? cf : undefined }))
+
 export function setFormat(wb: Workbook, sheetId: string, a1s: string[], patch: Partial<CellFormat>): Workbook {
   return mapSheet(wb, sheetId, (s) => {
     const cells = { ...s.cells }

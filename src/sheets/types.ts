@@ -12,6 +12,14 @@ export type CellFormat = {
   color?: string
 }
 export type Cell = { v: string; f?: CellFormat }
+
+export type CondOp =
+  | 'gt' | 'lt' | 'eq' | 'ne' | 'between' | 'contains' | 'empty' | 'notempty' | 'formula'
+export type CondRule = { op: CondOp; v?: string; v2?: string }
+/** `then` is deliberately a CellFormat — the same type the toolbar writes, so the grid's
+ *  existing inline style object renders a conditional rule with no new rendering code. */
+export type CondFormat = { id: string; range: string; when: CondRule; then: CellFormat }
+
 export type Sheet = {
   id: string
   name: string
@@ -19,6 +27,8 @@ export type Sheet = {
   cols: number
   cells: Record<string, Cell>
   colW?: Record<number, number>
+  freeze?: { rows: number; cols: number }
+  cf?: CondFormat[]
 }
 export type Workbook = {
   id: string
