@@ -5,3 +5,15 @@ deck.pptx
 
 .claude/
 boards-collab-db/
+
+# Dev disk mirrors. Each store writes <kind>/<id>.json through the /api/* middleware in
+# vite.config.ts so content is inspectable on disk while developing; the server is the real
+# store. Leading slashes are load-bearing: unanchored, `docs/` and `boards/` and `sheets/`
+# would also match src/docs, src/boards and src/sheets and ignore the actual source.
+/docs/
+/boards/
+/dashboards/
+/sheets/
+
+# Vite writes these next to the config when it reloads vite.config.ts
+vite.config.ts.timestamp-*.mjs
