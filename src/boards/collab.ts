@@ -7,7 +7,11 @@
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 import { IndexeddbPersistence } from 'y-indexeddb'
-import type { AnyNode, Presence } from './types.ts'
+import type { AnyNode } from './types.ts'
+import { collabUrl, makeMe, roomFor, type Presence } from '../shell/presence.ts'
+
+export { makeMe }
+export type { Presence }
 
 export type Collab = {
   seed: (nodes: AnyNode[]) => void
@@ -19,13 +23,15 @@ export type Collab = {
 }
 
 export function connectBoard(boardId: string, me: Presence): Collab | null {
-  const url = import.meta.env.VITE_COLLAB_URL as string | undefined
+  const url = collabUrl()
   if (!url) return null
   const doc = new Y.Doc()
   const yNodes = doc.getMap<AnyNode>('nodes')
   const yOrder = doc.getArray<string>('order')
   const idb = new IndexeddbPersistence(`board-${boardId}`, doc)
-  const provider = new WebsocketProvider(url, boardId, doc)
+  // Rooms are namespaced: an unprefixed name is now rejected by the server, which is what
+  // ended "any string is a valid room, created on demand".
+  const provider = new WebsocketProvider(url, roomFor('board', boardId), doc)
   const aw = provider.awareness
   aw.setLocalState({ user: me })
 
@@ -54,6 +60,3 @@ export function connectBoard(boardId: string, me: Presence): Collab | null {
     destroy: () => { aw.setLocalState(null); provider.destroy(); idb.destroy(); doc.destroy() },
   }
 }
-
-const COLORS = ['#cc785c', '#2a78d6', '#1baf7a', '#e87ba4', '#4a3aa7', '#eda100']
-export const makeMe = (): Presence => ({ userId: crypto.randomUUID?.() || String(Math.random()), name: 'You', color: COLORS[Math.floor((Date.now() / 1000) % COLORS.length)], x: 0, y: 0 })
