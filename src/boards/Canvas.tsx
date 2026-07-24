@@ -13,6 +13,8 @@ import { TEMPLATES } from './templates.ts'
 import { boardToDeckMarkdown } from './boardToDeck.ts'
 import { upsertDeck } from '../deck/library.ts'
 import { parseDeck } from '../deck/parse.ts'
+import { connectBoard, makeMe, type Collab } from './collab.ts'
+import type { Presence } from './types.ts'
 
 const isField = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
 const NUDGE = 1
@@ -57,6 +59,22 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const boardRef = useRef(board); boardRef.current = board
   const camRef = useRef(cam); camRef.current = cam
   const selRef = useRef(sel); selRef.current = sel
+  const onChangeRef = useRef(onChange); onChangeRef.current = onChange
+  const collab = useRef<Collab | null>(null)
+  const [presence, setPresence] = useState<Presence[]>([])
+  const cursorAt = useRef(0)
+
+  // Live multiplayer (only if VITE_COLLAB_URL is set; otherwise solo).
+  useEffect(() => {
+    const c = connectBoard(board.id, makeMe())
+    collab.current = c
+    if (c) {
+      c.seed(boardRef.current.nodes)
+      c.onNodes((nodes) => onChangeRef.current({ ...boardRef.current, nodes }))
+      c.onPresence(setPresence)
+    }
+    return () => { c?.destroy(); collab.current = null; setPresence([]) }
+  }, [board.id])
 
   useEffect(() => {
     const el = wrap.current; if (!el) return
@@ -66,7 +84,7 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   }, [])
 
   // --- mutation + history ---
-  const setNodes = (nodes: AnyNode[]) => onChange({ ...boardRef.current, nodes })
+  const setNodes = (nodes: AnyNode[]) => { onChangeRef.current({ ...boardRef.current, nodes }); collab.current?.push(nodes) }
   const record = (before: AnyNode[]) => setHist((h) => ({ past: [...h.past.slice(-49), before], future: [] }))
   const commit = (nodes: AnyNode[]) => { record(boardRef.current.nodes); setNodes(nodes) }
   const undo = () => setHist((h) => { if (!h.past.length) return h; const before = h.past[h.past.length - 1]; setNodes(before); return { past: h.past.slice(0, -1), future: [boardRef.current.nodes, ...h.future] } })
@@ -328,7 +346,8 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
   const editNode = editing ? board.nodes.find((n) => n.id === editing) : undefined
 
   return (
-    <div className={`bc-wrap tool-${tool}`} ref={wrap} onWheel={onWheel} onPointerDown={onPointerDown} onDoubleClick={onDblClick}>
+    <div className={`bc-wrap tool-${tool}`} ref={wrap} onWheel={onWheel} onPointerDown={onPointerDown} onDoubleClick={onDblClick}
+      onPointerMove={(e) => { const c = collab.current; if (!c) return; const now = e.timeStamp; if (now - cursorAt.current < 50) return; cursorAt.current = now; const w = worldAt(e.clientX, e.clientY); c.setCursor(w.x, w.y) }}>
       <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />
       <svg className="bc-svg" width={size.w} height={size.h}>
         <defs>
@@ -357,6 +376,13 @@ export function Canvas({ board, onChange }: { board: Board; onChange: (b: Board)
         <g className="bc-overlay">
           {single && !editing && single.type !== 'ink' && single.type !== 'connector' && <Handles n={single} cam={cam} onResize={startResize} onRotate={startRotate} />}
           {marquee && <Marquee a={marquee.a} b={marquee.b} cam={cam} />}
+          {presence.map((p) => { const s = toScreen(cam, p.x, p.y); return (
+            <g key={p.userId} transform={`translate(${s.x} ${s.y})`} className="bc-cursor">
+              <path d="M0 0 L0 15 L4 11 L7 17 L10 16 L7 10 L13 10 Z" fill={p.color} stroke="#fff" strokeWidth={1} />
+              <rect x={12} y={10} rx={3} width={p.name.length * 7 + 12} height={16} fill={p.color} />
+              <text x={18} y={22} className="bc-cursor-name">{p.name}</text>
+            </g>
+          ) })}
         </g>
       </svg>
 

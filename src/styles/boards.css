@@ -53,6 +53,10 @@
 .bc-timer.done { background: var(--c-primary); color: var(--c-on-primary); }
 .bc-timer button { border: none; background: none; color: inherit; cursor: pointer; font-size: 1rem; }
 
+/* presence cursors */
+.bc-cursor { pointer-events: none; }
+.bc-cursor-name { fill: #fff; font: 600 11px var(--c-sans); }
+
 /* embed + frame */
 .bc-embed-fo > div { width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
 .bc-embed { background: var(--c-surface-soft); border: 1px solid var(--c-hairline); border-radius: var(--c-r-md); padding: 0.6rem; height: 100%; box-sizing: border-box; overflow: hidden; }
