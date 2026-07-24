@@ -6,6 +6,13 @@ type Node = { type?: string; attrs?: Record<string, any>; content?: Node[]; text
 
 function inline(nodes: Node[] = []): string {
   return nodes.map((n) => {
+    if (n.type === 'mention') {
+      // Mentions are INLINE, so block() never sees them. Without this branch the person or page
+      // a mention names silently disappears from the generated deck — the same trap as an
+      // unregistered node type.
+      const label = String(n.attrs?.label ?? '')
+      return n.attrs?.kind === 'doc' ? label : `@${label}`
+    }
     if (n.type !== 'text') return n.type === 'hardBreak' ? '\n' : ''
     let t = n.text || ''
     for (const m of n.marks || []) {
@@ -13,6 +20,7 @@ function inline(nodes: Node[] = []): string {
       else if (m.type === 'italic') t = `_${t}_`
       else if (m.type === 'code') t = `\`${t}\``
       else if (m.type === 'link') t = `[${t}](${m.attrs?.href || ''})`
+      // 'comment' deliberately has no markdown form — the annotated text passes through as-is.
     }
     return t
   }).join('')

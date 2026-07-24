@@ -2,8 +2,8 @@
 // the ProseMirror plugin drives a tiny external store, and the Editor subscribes with useSlash().
 import { Extension, type Editor, type Range } from '@tiptap/core'
 import Suggestion, { type SuggestionOptions } from '@tiptap/suggestion'
-import { useEffect, useReducer } from 'react'
 import { askAI } from '../shell/ai.ts'
+import { makeSuggestionStore } from './suggestionStore.ts'
 
 export type SlashItem = { title: string; hint: string; run: (a: { editor: Editor; range: Range }) => void }
 
@@ -54,51 +54,17 @@ const filter = (q: string): SlashItem[] => {
   return s ? ITEMS.filter((i) => i.title.toLowerCase().includes(s) || i.hint.toLowerCase().includes(s)) : ITEMS
 }
 
-// --- external store bridging the PM plugin to React ---
-type PopupState = { open: boolean; items: SlashItem[]; index: number; rect: DOMRect | null; pick: (i: number) => void }
-let state: PopupState = { open: false, items: [], index: 0, rect: null, pick: () => {} }
-const subs = new Set<() => void>()
-const store = {
-  get: () => state,
-  set: (patch: Partial<PopupState>) => { state = { ...state, ...patch }; subs.forEach((f) => f()) },
-  sub: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
-}
-
-export function useSlash(): PopupState {
-  const [, force] = useReducer((n) => n + 1, 0)
-  useEffect(() => store.sub(force), [])
-  return store.get()
-}
+// The popup store is no longer a module singleton — see suggestionStore.ts. `@` mentions get
+// their own instance, so the two triggers cannot share state and fight.
+const slashPopup = makeSuggestionStore<SlashItem>()
+export const useSlash = slashPopup.usePopup
 
 const suggestion: Omit<SuggestionOptions<SlashItem>, 'editor'> = {
   char: '/',
   startOfLine: false,
   items: ({ query }) => filter(query),
   command: ({ editor, range, props }) => props.run({ editor, range }),
-  render: () => {
-    let items: SlashItem[] = []
-    let cmd: (item: SlashItem) => void = () => {}
-    const sync = (props: { items: SlashItem[]; command: (i: SlashItem) => void; clientRect?: (() => DOMRect | null) | null }, reset: boolean) => {
-      items = props.items
-      cmd = props.command
-      store.set({ open: true, items, ...(reset ? { index: 0 } : {}), rect: props.clientRect?.() ?? null, pick: (i) => items[i] && cmd(items[i]) })
-    }
-    return {
-      onStart: (props) => sync(props, true),
-      onUpdate: (props) => sync(props, true),
-      onKeyDown: (props) => {
-        const s = store.get()
-        const n = items.length
-        if (props.event.key === 'Escape') { store.set({ open: false }); return true }
-        if (!n) return false
-        if (props.event.key === 'ArrowUp') { store.set({ index: (s.index + n - 1) % n }); return true }
-        if (props.event.key === 'ArrowDown') { store.set({ index: (s.index + 1) % n }); return true }
-        if (props.event.key === 'Enter') { cmd(items[s.index]); return true }
-        return false
-      },
-      onExit: () => store.set({ open: false }),
-    }
-  },
+  render: slashPopup.render,
 }
 
 export const SlashCommand = Extension.create({

@@ -23,6 +23,9 @@ type Op struct {
 	Title string          `json:"title"`
 	Text  string          `json:"text"`
 	Data  json.RawMessage `json:"data"`
+	// Outbound doc links, extracted client-side. Backlinks come free with mentions rather than
+	// needing a second extractor or a Go-side TipTap parser.
+	Links []string `json:"links,omitempty"`
 }
 
 type Change struct {
@@ -147,7 +150,13 @@ func applyOp(r *http.Request, pool *pgxpool.Pool, userID string, op Op, initial 
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if op.Kind == "doc" && op.Links != nil {
+		return SaveLinks(ctx, pool, op.ID, op.Links)
+	}
+	return nil
 }
 
 func pull(r *http.Request, pool *pgxpool.Pool, userID string, cursor int64) ([]Change, int64, error) {

@@ -74,4 +74,41 @@ assert.deepEqual(
   ['same'],
 )
 
+// ---- the silent-vanish trap ----
+// A node registered in the editor but not handled by toDeck disappears on conversion. A mention
+// must survive as its label, and a comment-marked span must survive as its text.
+const { docToDeckMarkdown } = await import('./toDeck.ts')
+const md = docToDeckMarkdown({
+  id: 'd1',
+  title: 'Title',
+  kind: 'page',
+  updatedAt: 0,
+  content: {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Title' }] },
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', marks: [{ type: 'comment', attrs: { threadId: 't1' } }], text: 'marked text' },
+          { type: 'text', text: ' and ' },
+          { type: 'mention', attrs: { kind: 'user', id: 'u1', label: 'Ada' } },
+        ],
+      },
+    ],
+  },
+})
+assert.ok(md.includes('marked text'), 'a comment-marked span must survive doc→deck conversion')
+assert.ok(md.includes('Ada'), 'so must a mention, or the person it names silently disappears')
+
+// ---- thread bookkeeping ----
+const { threadsIn } = await import('./commentMark.ts')
+const live = threadsIn({
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'comment', attrs: { threadId: 'alive' } }], text: 'x' }] }],
+})
+assert.ok(live.has('alive'))
+assert.ok(!live.has('deleted'), 'a thread whose text was removed is orphaned, not live')
+assert.equal(threadsIn(undefined).size, 0)
+
 console.log('plaintext.ts — all assertions passed')

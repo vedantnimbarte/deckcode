@@ -13,6 +13,7 @@
 import { apiPost } from './apiFetch.ts'
 import type { ContentKind } from './registry.ts'
 
+const LINKS = 'dc:sync:links'
 const OUTBOX = 'dc:sync:outbox'
 const CURSOR = 'dc:sync:cursor'
 const MIGRATED = 'dc:sync:migrated'
@@ -142,6 +143,13 @@ function writeOutbox(box: Outbox) {
  * produce one op. The record body is deliberately not stored here; it is read fresh from its own
  * store at flush time, so the outbox stays tiny and can never go stale.
  */
+/** Outbound doc links, sent with the next op for that doc so backlinks stay current. */
+export function queueLinks(docId: string, links: string[]) {
+  const all = json<Record<string, string[]>>(LINKS, {})
+  all[docId] = links
+  put(LINKS, all)
+}
+
 export function queue(kind: ContentKind, id: string, op: 'put' | 'del' = 'put') {
   if (!id) return
   const box = readOutbox()
@@ -181,6 +189,7 @@ export async function flush(): Promise<void> {
         title: adapter.title(record),
         text: adapter.text(record).slice(0, 200_000),
         data: record,
+        ...(kind === 'doc' ? { links: json<Record<string, string[]>>(LINKS, {})[id] ?? [] } : {}),
       }]
     })
 

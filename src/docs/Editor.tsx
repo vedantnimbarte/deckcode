@@ -11,6 +11,11 @@ import { SlashCommand, useSlash } from './slash.ts'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import { connectDoc } from './collab.ts'
+import { CommentMark } from './commentMark.ts'
+import { Mention, useMention } from './mentionNode.tsx'
+import { CommentsRail } from './CommentsRail.tsx'
+import { docLinks } from './plaintext.ts'
+import { queueLinks } from '../shell/sync.ts'
 import type { Presence } from '../shell/presence.ts'
 import { SheetChart } from './sheetChartNode.tsx'
 import { patchDoc, type DocRecord } from './store.ts'
@@ -46,6 +51,9 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
   const collab = useMemo(() => connectDoc(doc.id), [doc.id])
   useEffect(() => () => collab?.destroy(), [collab])
   const [peers, setPeers] = useState<Presence[]>([])
+  const [railOpen, setRailOpen] = useState(false)
+  const [thread, setThread] = useState<string | null>(null)
+  const mention = useMention()
   useEffect(() => { collab?.onPresence(setPeers) }, [collab])
 
   const editor = useEditor({
@@ -66,6 +74,8 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
       TableKit.configure({ table: { resizable: true } }),
       SheetChart,
       SlashCommand,
+      CommentMark,
+      Mention,
       ...(collab
         ? [
             Collaboration.configure({ document: collab.doc }),
@@ -99,6 +109,7 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
       setWords(text ? text.split(/\s+/).length : 0)
       bodyTimer.current = setTimeout(() => {
         patchDoc(doc.id, { content: json })
+        queueLinks(doc.id, docLinks(json))
       }, 500)
     },
     onCreate: ({ editor }) => {
@@ -176,6 +187,19 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
             >
               link
             </button>
+            <button
+              onClick={() => {
+                // The mark carries only a thread id; the body is written in the rail. That is
+                // what keeps a comment write off the Yjs document entirely.
+                const id = crypto.randomUUID?.() || String(Math.random()).slice(2)
+                editor.chain().focus().setCommentThread(id).run()
+                setThread(id)
+                setRailOpen(true)
+              }}
+              title="Comment"
+            >
+              comment
+            </button>
           </BubbleMenu>
         )}
         <EditorContent editor={editor} />
@@ -193,6 +217,33 @@ export function DocEditor({ doc, onChange }: { doc: DocRecord; onChange: () => v
           )}
         </p>
       </div>
+
+      {railOpen && (
+        <CommentsRail
+          docId={doc.id}
+          content={editor?.getJSON()}
+          activeThread={thread}
+          onPickThread={setThread}
+          onClose={() => { setRailOpen(false); setThread(null) }}
+        />
+      )}
+
+      {mention.open && mention.rect && mention.items.length > 0 && (
+        <div className="slash-menu" style={{ top: mention.rect.bottom + 6, left: mention.rect.left }} role="listbox">
+          {mention.items.map((it, i) => (
+            <button
+              key={`${it.kind}:${it.id}`}
+              role="option"
+              aria-selected={i === mention.index}
+              className={`slash-item${i === mention.index ? ' on' : ''}`}
+              onMouseDown={(e) => { e.preventDefault(); mention.pick(i) }}
+            >
+              <span className="slash-title">{it.kind === 'doc' ? '↗ ' : '@'}{it.label}</span>
+              <span className="slash-hint">{it.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {slash.open && slash.rect && slash.items.length > 0 && (
         <div className="slash-menu" style={{ top: slash.rect.bottom + 6, left: slash.rect.left }} role="listbox">
