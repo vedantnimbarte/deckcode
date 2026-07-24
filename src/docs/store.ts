@@ -4,11 +4,50 @@
 // A doc is either a rich `page` (TipTap JSON) or a `db` (table/board). Pages nest via `parent`.
 
 export type DocKind = 'page' | 'db'
-export type DbColType = 'text' | 'select' | 'checkbox' | 'number' | 'date'
-export type DbColumn = { id: string; name: string; type: DbColType; options?: string[] }
-export type DbCell = string | number | boolean
+export type DbColType = 'text' | 'select' | 'checkbox' | 'number' | 'date' | 'relation' | 'rollup'
+export type RollupAgg = 'count' | 'sum' | 'avg' | 'min' | 'max' | 'list'
+export type DbColumn = {
+  id: string
+  name: string
+  type: DbColType
+  options?: string[]
+  /** relation: the id of the database doc this column points at */
+  relDocId?: string
+  /** rollup: which relation column to follow, which target column to read, and how to fold it */
+  rollupRel?: string
+  rollupCol?: string
+  rollupAgg?: RollupAgg
+}
+/** A relation cell holds target row ids, hence string[]. */
+export type DbCell = string | number | boolean | string[]
 export type DbRow = { id: string; cells: Record<string, DbCell> }
-export type DbData = { view: 'table' | 'board'; groupBy?: string; columns: DbColumn[]; rows: DbRow[] }
+
+export type DbViewKind = 'table' | 'board' | 'calendar' | 'gallery' | 'timeline'
+export type DbFilterOp = 'is' | 'isnot' | 'contains' | 'empty' | 'notempty' | 'gt' | 'lt' | 'before' | 'after'
+export type DbFilter = { colId: string; op: DbFilterOp; v?: DbCell }
+export type DbSort = { colId: string; dir: 'asc' | 'desc' }
+/** Saved filters are simply a view's own filters — there is no separate saved-filter entity. */
+export type DbView = {
+  id: string
+  name: string
+  kind: DbViewKind
+  groupBy?: string // board
+  dateCol?: string // calendar / timeline start
+  endCol?: string // timeline end
+  coverCol?: string // gallery
+  filters?: DbFilter[]
+  sorts?: DbSort[]
+  hidden?: string[]
+}
+export type DbData = {
+  /** Legacy fields, still written so a rollback to the previous build opens every database. */
+  view: 'table' | 'board'
+  groupBy?: string
+  columns: DbColumn[]
+  rows: DbRow[]
+  views?: DbView[]
+  viewId?: string
+}
 
 export type DocRecord = {
   id: string
@@ -25,6 +64,8 @@ export type DocRecord = {
   updatedAt: number
 }
 
+import { migrateDb } from './db.ts'
+
 const KEY = 'dc:docs'
 
 const uid = () => (crypto.randomUUID?.() || `d${Math.random().toString(36).slice(2)}${Date.now()}`)
@@ -32,7 +73,10 @@ const uid = () => (crypto.randomUUID?.() || `d${Math.random().toString(36).slice
 export function loadDocs(): DocRecord[] {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) || '[]')
-    return Array.isArray(list) ? list : []
+    if (!Array.isArray(list)) return []
+    // Lazy migration on read: a legacy {view, groupBy} database gains its views array the first
+    // time it is opened. No batch job, no migration script, no version field.
+    return list.map((d: DocRecord) => (d?.db ? { ...d, db: migrateDb(d.db) } : d))
   } catch {
     return []
   }
