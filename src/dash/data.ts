@@ -2,7 +2,7 @@
 // formulas evaluated), then filters and aggregates it. Cross-filtering is expressed as `except`:
 // a chart on dimension D aggregates rows filtered by every slicer/selection EXCEPT D's own, then
 // highlights D's selected values — the standard Power BI cross-filter rule.
-import { addr, cellDisplay, getEngine, numToCol, type Workbook } from '../sheets/formula.ts'
+import { addr, cellDisplay, colToNum, getEngine, numToCol, type Workbook } from '../sheets/formula.ts'
 
 export type Cellish = string | number
 export type Row = Record<string, Cellish>
@@ -10,33 +10,48 @@ export type Table = { columns: string[]; rows: Row[] }
 export type Agg = 'sum' | 'count' | 'avg' | 'min' | 'max'
 export type Filters = Record<string, string[]> // column name -> allowed (display) values
 
-// Sheet → table. Header names come from row 0 (blank headers get their column letter).
-export function readTable(wb: Workbook, sheetId: string): Table {
+const RANGE = /^\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?$/
+
+/**
+ * Sheet → table. Header names come from the first row of the scope (blank headers get their
+ * column letter). `range` scopes it to e.g. 'B2:D40'; without one the sheet's used extent is
+ * used, which is what dashboards and embeds have always done.
+ */
+export function readTable(wb: Workbook, sheetId: string, range?: string): Table {
   const sheet = wb.sheets.find((s) => s.id === sheetId)
   if (!sheet) return { columns: [], rows: [] }
   // usedRange replaces the Object.keys regex scan this file used to do, which was one of three
   // independent copies of the same derivation. It also counts cells covered by a spilled array.
   const ev = getEngine(wb)
   const used = ev.usedRange(sheetId)
-  const maxC = Math.max(0, used.cols - 1)
-  const maxR = Math.max(0, used.rows - 1)
+  let c0 = 0
+  let r0 = 0
+  let maxC = Math.max(0, used.cols - 1)
+  let maxR = Math.max(0, used.rows - 1)
+  const m = range ? RANGE.exec(range.trim()) : null
+  if (m) {
+    const a = { c: colToNum(m[1]), r: Number(m[2]) - 1 }
+    const b = m[3] ? { c: colToNum(m[3]), r: Number(m[4]) - 1 } : a
+    c0 = Math.min(a.c, b.c); maxC = Math.max(a.c, b.c)
+    r0 = Math.min(a.r, b.r); maxR = Math.max(a.r, b.r)
+  }
   const columns: string[] = []
   const seen = new Set<string>()
-  for (let c = 0; c <= maxC; c++) {
-    let name = cellDisplay(ev, sheet, addr(c, 0)).trim() || numToCol(c)
+  for (let c = c0; c <= maxC; c++) {
+    let name = cellDisplay(ev, sheet, addr(c, r0)).trim() || numToCol(c)
     while (seen.has(name)) name += '_' // keep column keys unique
     seen.add(name)
     columns.push(name)
   }
   const rows: Row[] = []
-  for (let r = 1; r <= maxR; r++) {
+  for (let r = r0 + 1; r <= maxR; r++) {
     const row: Row = {}
     let any = false
-    for (let c = 0; c <= maxC; c++) {
+    for (let c = c0; c <= maxC; c++) {
       const v = ev.value(sheet.name, addr(c, r))
       const val: Cellish = typeof v === 'number' ? v : typeof v === 'object' && v && 'e' in v ? (v as { e: string }).e : String(v ?? '')
       if (val !== '') any = true
-      row[columns[c]] = val
+      row[columns[c - c0]] = val
     }
     if (any) rows.push(row)
   }
@@ -53,7 +68,7 @@ export function applyFilters(rows: Row[], filters: Filters, except?: string): Ro
   return rows.filter((r) => active.every(([col, vals]) => vals.includes(String(r[col]))))
 }
 
-function reduce(values: number[], agg: Agg): number {
+export function reduce(values: number[], agg: Agg): number {
   if (agg === 'count') return values.length
   const nums = values.filter((n) => !Number.isNaN(n))
   if (!nums.length) return 0

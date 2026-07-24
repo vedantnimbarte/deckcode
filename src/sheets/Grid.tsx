@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addr, cellDisplay, colToNum, getEngine, numToCol, isNumeric, type CellFormat, type NumFmt, type Sheet, type Workbook } from './formula.ts'
-import { setCell, setCells, setFormat, setFreeze, setCF, mapSheet } from './store.ts'
+import { setCell, setCells, setFormat, setFreeze, setCF, setPivots, setCharts, mapSheet } from './store.ts'
 import { cfFormat, newRule } from './condFormat.ts'
-import type { CondFormat, CondOp } from './types.ts'
+import { computePivot, newPivot } from './pivot.ts'
+import { readTable } from '../dash/data.ts'
+import { renderEmbedSVG } from '../shell/embed.ts'
+import { EmbedPicker } from '../shell/EmbedPicker.tsx'
+import type { Agg } from '../dash/data.ts'
+import type { CondFormat, CondOp, Pivot, SheetChartBox } from './types.ts'
 import { fillEntries } from './fill.ts'
 import { parseTSV, toHTML, toTSV } from './clipboard.ts'
 
@@ -41,6 +46,8 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
   const [resizing, setResizing] = useState<{ c: number; w: number } | null>(null)
   const [dragFill, setDragFill] = useState<{ r: number; c: number } | null>(null)
   const [rulesOpen, setRulesOpen] = useState(false)
+  const [pivotsOpen, setPivotsOpen] = useState(false)
+  const [chartEdit, setChartEdit] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const raf = useRef<number>()
 
@@ -87,6 +94,27 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     const map = new Map(visible.map((r, i) => [r, i]))
     return (r: number) => map.get(r) ?? 0
   }, [visible, filter])
+
+  // Pivot output is computed here and never written to cells — the grid consults this map exactly
+  // like the engine's spill overlay. ponytail: recomputed whenever the workbook object changes
+  // rather than through the dependency graph, which keeps pivot.ts out of the engine's import
+  // cycle; fine because an edit always produces a new Workbook, so it can never be stale.
+  const pivotMap = useMemo(() => {
+    const out = new Map<string, string>()
+    for (const p of sheet.pivots ?? []) {
+      const anchor = a1RC(p.anchor)
+      if (!anchor) continue
+      const res = computePivot(readTable(wb, sheetId, p.src), p)
+      for (const [rel, v] of res.cells) {
+        const rc = a1RC(rel)
+        if (rc) out.set(addr(anchor.c + rc.c, anchor.r + rc.r), v)
+      }
+    }
+    return out
+  }, [wb, sheet.pivots, sheetId])
+
+  // Columns available to a pivot, read from its own source range.
+  const pivotFields = (p: Pivot): string[] => readTable(wb, sheetId, p.src).columns
 
   const firstV = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN)
   const lastV = Math.min(visible.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN)
@@ -249,6 +277,51 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     }))
   }
 
+  // ---- pivots and charts
+  const addPivot = () => {
+    const R = rect(sel)
+    const src = `${addr(R.c0, R.r0)}:${addr(R.c1, R.r1)}`
+    const anchor = addr(R.c1 + 2, R.r0)
+    const cols = readTable(wb, sheetId, src).columns
+    const p = newPivot(src, anchor)
+    // Seed something useful: first column groups the rows, first numeric-looking column sums.
+    if (cols.length) p.rows = [cols[0]]
+    if (cols.length > 1) p.vals = [{ field: cols[cols.length - 1], agg: 'sum' }]
+    onChange(setPivots(wb, sheetId, [...(sheet.pivots ?? []), p]))
+    setPivotsOpen(true)
+  }
+  const patchPivot = (id: string, patch: Partial<Pivot>) =>
+    onChange(setPivots(wb, sheetId, (sheet.pivots ?? []).map((p) => (p.id === id ? { ...p, ...patch } : p))))
+  const dropPivot = (id: string) => onChange(setPivots(wb, sheetId, (sheet.pivots ?? []).filter((p) => p.id !== id)))
+
+  const addChart = () => {
+    const R = rect(sel)
+    const id = `ch${Math.random().toString(36).slice(2, 8)}`
+    onChange(setCharts(wb, sheetId, [
+      ...(sheet.charts ?? []),
+      { id, spec: { wbId: wb.id, sheetId, type: 'bar' }, at: { a1: addr(R.c0, R.r1 + 1), w: 420, h: 240 } },
+    ]))
+    setChartEdit(id)
+  }
+  const patchChart = (id: string, patch: Partial<SheetChartBox>) =>
+    onChange(setCharts(wb, sheetId, (sheet.charts ?? []).map((c) => (c.id === id ? { ...c, ...patch } : c))))
+  const dropChart = (id: string) => onChange(setCharts(wb, sheetId, (sheet.charts ?? []).filter((c) => c.id !== id)))
+  const dragChart = (id: string, e: React.MouseEvent) => {
+    e.preventDefault()
+    const box = sheet.charts?.find((c) => c.id === id)
+    if (!box) return
+    const start = a1RC(box.at.a1) ?? { c: 0, r: 0 }
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const onMove = (ev: MouseEvent) => {
+      const dc = Math.round((ev.clientX - x0) / COL_W)
+      const dr = Math.round((ev.clientY - y0) / ROW_H)
+      patchChart(id, { at: { ...box.at, a1: addr(Math.max(0, start.c + dc), Math.max(0, start.r + dr)) } })
+    }
+    const onUp = () => { removeEventListener('mousemove', onMove); removeEventListener('mouseup', onUp) }
+    addEventListener('mousemove', onMove); addEventListener('mouseup', onUp)
+  }
+
   const addRule = () => {
     const R = rect(sel)
     const range = `${addr(R.c0, R.r0)}:${addr(R.c1, R.r1)}`
@@ -270,7 +343,9 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     const a1 = addr(c, r)
     const cell = sheet.cells[a1]
     const editing = edit?.a1 === a1
-    const disp = editing ? '' : cellDisplay(ev, sheet, a1)
+    // A pivot's output shows through wherever the user has not typed something themselves.
+    const pv = pivotMap.get(a1)
+    const disp = editing ? '' : (cell?.v ?? '') === '' && pv !== undefined ? pv : cellDisplay(ev, sheet, a1)
     const numeric = !!disp && (cell?.v.startsWith('=') || !cell ? isNumeric(String(disp).replace(/[$,%\s]/g, '')) : isNumeric(cell.v))
     // Conditional rules sit under the cell's own format, so an explicit user choice always wins.
     const cf = cfFormat(sheet, c, r, disp)
@@ -281,7 +356,7 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
     const isFocus = sel.fr === r && sel.fc === c
     return (
       <div
-        className={`sheet-cell${inRect(sel, r, c) ? ' sel' : ''}${isFocus ? ' focus' : ''}${err ? ' err' : ''}${inFill ? ' filling' : ''}${ev.isSpilled(sheet.name, a1) ? ' spilled' : ''}`}
+        className={`sheet-cell${inRect(sel, r, c) ? ' sel' : ''}${isFocus ? ' focus' : ''}${err ? ' err' : ''}${inFill ? ' filling' : ''}${ev.isSpilled(sheet.name, a1) ? ' spilled' : ''}${pv !== undefined ? ' pivot' : ''}`}
         style={{ width: cw(c), textAlign: align === 'r' ? 'right' : align === 'c' ? 'center' : 'left', fontWeight: f?.b ? 600 : undefined, fontStyle: f?.i ? 'italic' : undefined, background: f?.fill, color: f?.color }}
         onMouseDown={(e) => { scroller.current?.focus(); if (edit && edit.a1 !== a1) endEdit(true); if (e.shiftKey) setSel((s) => ({ ...s, fr: r, fc: c })); else setSel({ ar: r, ac: c, fr: r, fc: c }) }}
         onDoubleClick={() => { setSel({ ar: r, ac: c, fr: r, fc: c }); setEdit({ a1, text: cell?.v ?? '', src: 'grid' }) }}
@@ -341,7 +416,51 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
         onFreeze={toggleFreeze}
         rules={sheet.cf?.length ?? 0}
         onRules={() => setRulesOpen((o) => !o)}
+        pivots={sheet.pivots?.length ?? 0}
+        onPivots={() => setPivotsOpen((o) => !o)}
+        onChart={addChart}
       />
+      {pivotsOpen && (
+        <div className="sheet-rules">
+          <button onClick={addPivot}>+ Pivot from {addr(rect(sel).c0, rect(sel).r0)}:{addr(rect(sel).c1, rect(sel).r1)}</button>
+          {(sheet.pivots ?? []).map((p) => {
+            const fields = pivotFields(p)
+            return (
+              <span key={p.id} className="sheet-rule">
+                <input className="sheet-rule-range" value={p.src} onChange={(e) => patchPivot(p.id, { src: e.target.value })} title="Source range" />
+                <span className="sheet-rule-at">→</span>
+                <input className="sheet-rule-at-in" value={p.anchor} onChange={(e) => patchPivot(p.id, { anchor: e.target.value })} title="Output anchor" />
+                <select value={p.rows[0] ?? ''} onChange={(e) => patchPivot(p.id, { rows: e.target.value ? [e.target.value] : [] })} title="Rows">
+                  <option value="">rows…</option>
+                  {fields.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+                <select value={p.cols[0] ?? ''} onChange={(e) => patchPivot(p.id, { cols: e.target.value ? [e.target.value] : [] })} title="Columns">
+                  <option value="">columns…</option>
+                  {fields.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+                <select value={p.vals[0]?.field ?? ''} onChange={(e) => patchPivot(p.id, { vals: e.target.value ? [{ field: e.target.value, agg: p.vals[0]?.agg ?? 'sum' }] : [] })} title="Values">
+                  <option value="">count</option>
+                  {fields.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+                <select value={p.vals[0]?.agg ?? 'sum'} onChange={(e) => patchPivot(p.id, { vals: [{ field: p.vals[0]?.field ?? '', agg: e.target.value as Agg }] })} title="Aggregate">
+                  {(['sum', 'avg', 'count', 'min', 'max'] as Agg[]).map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
+                <button className="sheet-rule-x" onClick={() => dropPivot(p.id)} title="Delete pivot">×</button>
+              </span>
+            )
+          })}
+          <button className="sheet-find-x" onClick={() => setPivotsOpen(false)}>×</button>
+        </div>
+      )}
+      {chartEdit && (
+        <div className="sheet-chart-editor">
+          <EmbedPicker
+            initial={sheet.charts?.find((c) => c.id === chartEdit)?.spec}
+            onPick={(spec) => { patchChart(chartEdit, { spec }); setChartEdit(null) }}
+            onCancel={() => setChartEdit(null)}
+          />
+        </div>
+      )}
       {rulesOpen && (
         <div className="sheet-rules">
           <button onClick={addRule}>+ Rule for {addr(rect(sel).c0, rect(sel).r0)}:{addr(rect(sel).c1, rect(sel).r1)}</button>
@@ -401,6 +520,26 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
               {visible.slice(0, freeze.rows).map((r, i) => <Row key={r} r={r} top={i * ROW_H} />)}
             </div>
           )}
+          {/* Charts are objects, not cells: absolutely positioned over the grid and rendered from
+              the LIVE workbook so an unsaved edit shows immediately rather than 500ms stale. */}
+          {(sheet.charts ?? []).map((ch) => {
+            const rc = a1RC(ch.at.a1) ?? { c: 0, r: 0 }
+            return (
+              <div
+                key={ch.id}
+                className="sheet-chart"
+                style={{ left: GUTTER + colX(rc.c), top: HEAD_H + visualOf(rc.r) * ROW_H, width: ch.at.w, height: ch.at.h }}
+              >
+                <div className="sheet-chart-bar" onMouseDown={(e) => dragChart(ch.id, e)}>
+                  <span className="sheet-chart-grip">⠿</span>
+                  <button onClick={() => setChartEdit(ch.id)}>Edit</button>
+                  <button onClick={() => dropChart(ch.id)} title="Remove chart">×</button>
+                </div>
+                <div className="sheet-chart-body" dangerouslySetInnerHTML={{ __html: renderEmbedSVG(ch.spec, wb) }} />
+              </div>
+            )
+          })}
+
           {!!freeze?.cols && (
             <div className="sheet-frozen-cols" style={{ left: scrollLeft, top: HEAD_H, width: GUTTER + colX(freeze.cols) }}>
               {visible.slice(firstV, lastV).map((r, i) => (
@@ -415,6 +554,12 @@ export function Grid({ wb, sheetId, onChange }: { wb: Workbook; sheetId: string;
       </div>
     </div>
   )
+}
+
+const A1_RE = /^([A-Za-z]{1,3})(\d+)$/
+function a1RC(a1: string): { c: number; r: number } | null {
+  const m = A1_RE.exec(a1.trim())
+  return m ? { c: colToNum(m[1]), r: Number(m[2]) - 1 } : null
 }
 
 function cmpCells(a: string, b: string): number {
@@ -445,7 +590,7 @@ function FormulaBar({ raw, editing, onChange, onCommit, onFocusInput, ...p }: { 
 // ---- toolbar ----
 function Toolbar({
   fmt, onBold, onItalic, onAlign, onNum, onFill, onSort, onAddRows, onAddCols, filter, onFilter, onFind,
-  frozen, onFreeze, rules, onRules,
+  frozen, onFreeze, rules, onRules, pivots, onPivots, onChart,
 }: {
   fmt?: Sheet['cells'][string]['f']
   onBold: () => void; onItalic: () => void; onAlign: (a: 'l' | 'c' | 'r') => void; onNum: (n: NumFmt) => void
@@ -453,6 +598,7 @@ function Toolbar({
   filter: string; onFilter: (v: string) => void; onFind: () => void
   frozen: boolean; onFreeze: () => void
   rules: number; onRules: () => void
+  pivots: number; onPivots: () => void; onChart: () => void
 }) {
   return (
     <div className="sheet-toolbar">
@@ -476,6 +622,9 @@ function Toolbar({
       <button onClick={() => onSort(-1)} title="Sort descending">Z→A</button>
       <button className={frozen ? 'on' : ''} onClick={onFreeze} title="Freeze up to the selection">Freeze</button>
       <button className={rules ? 'on' : ''} onClick={onRules} title="Conditional formatting">Rules{rules ? ` (${rules})` : ''}</button>
+      <span className="sheet-tsep" />
+      <button className={pivots ? 'on' : ''} onClick={onPivots} title="Pivot tables">Pivot{pivots ? ` (${pivots})` : ''}</button>
+      <button onClick={onChart} title="Insert a chart over the grid">Chart</button>
       <span className="sheet-tsep" />
       <button onClick={onAddRows} title="Add 50 rows">+ Rows</button>
       <button onClick={onAddCols} title="Add 10 columns">+ Cols</button>

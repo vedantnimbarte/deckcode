@@ -20,6 +20,23 @@ export type CondRule = { op: CondOp; v?: string; v2?: string }
  *  existing inline style object renders a conditional rule with no new rendering code. */
 export type CondFormat = { id: string; range: string; when: CondRule; then: CellFormat }
 
+// Type-only imports — erased at build time, so this file stays free of runtime dependencies.
+import type { Agg } from '../dash/data.ts'
+import type { EmbedSpec } from '../shell/embed.ts'
+
+/** A pivot definition. Its OUTPUT is never stored — see pivot.ts. */
+export type Pivot = {
+  id: string
+  src: string // source range, e.g. 'A1:D100' (row 0 = headers)
+  anchor: string // top-left cell of the computed output
+  rows: string[] // row fields
+  cols: string[] // column fields
+  vals: { field: string; agg: Agg }[]
+}
+
+/** A chart floating over the grid — an object, not a cell. */
+export type SheetChartBox = { id: string; spec: EmbedSpec; at: { a1: string; w: number; h: number } }
+
 export type Sheet = {
   id: string
   name: string
@@ -29,6 +46,8 @@ export type Sheet = {
   colW?: Record<number, number>
   freeze?: { rows: number; cols: number }
   cf?: CondFormat[]
+  pivots?: Pivot[]
+  charts?: SheetChartBox[]
 }
 export type Workbook = {
   id: string
