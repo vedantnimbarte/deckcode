@@ -19,10 +19,12 @@ export type Item = {
   fav: boolean
   folder?: string
   href: string
+  /** A matched excerpt from inside the content — only set on server search results. */
+  snippet?: string
 }
 
 export const KIND_LABEL: Record<ContentKind, string> = { deck: 'Deck', doc: 'Doc', sheet: 'Sheet', dashboard: 'Dashboard', board: 'Board' }
-const KIND_ICON: Record<ContentKind, Item['icon']> = { deck: 'layers', doc: 'doc', sheet: 'table', dashboard: 'chart', board: 'grid' }
+export const KIND_ICON: Record<ContentKind, Item['icon']> = { deck: 'layers', doc: 'doc', sheet: 'table', dashboard: 'chart', board: 'grid' }
 
 const title = (s: string | undefined, fallback: string) => (s && s.trim() ? s.trim() : fallback)
 
