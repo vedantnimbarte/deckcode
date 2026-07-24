@@ -3,6 +3,7 @@
 import { Extension, type Editor, type Range } from '@tiptap/core'
 import Suggestion, { type SuggestionOptions } from '@tiptap/suggestion'
 import { useEffect, useReducer } from 'react'
+import { askAI } from '../shell/ai.ts'
 
 export type SlashItem = { title: string; hint: string; run: (a: { editor: Editor; range: Range }) => void }
 
@@ -22,6 +23,21 @@ const ITEMS: SlashItem[] = [
   { title: 'Divider', hint: 'Horizontal rule', run: ({ editor, range }) => at(editor, range).setHorizontalRule().run() },
   { title: 'Table', hint: '3×3 table', run: ({ editor, range }) => at(editor, range).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
   { title: 'Chart from sheet', hint: 'Embed live data from a workbook', run: ({ editor, range }) => at(editor, range).insertContent({ type: 'sheetChart', attrs: { spec: {} } }).run() },
+  {
+    title: 'Ask AI', hint: 'Summarize, expand or rewrite this page',
+    run: async ({ editor, range }) => {
+      at(editor, range).run()
+      const instr = window.prompt('Ask AI (e.g. “summarize this page”, “continue writing”)')
+      if (!instr) return
+      editor.chain().focus().insertContent('<p><em>Thinking…</em></p>').run()
+      try {
+        const out = await askAI(instr, editor.getText())
+        editor.chain().focus().insertContent(out.split('\n').filter(Boolean).map((l) => `<p>${l}</p>`).join('')).run()
+      } catch (e) {
+        editor.chain().focus().insertContent(`<p>AI error: ${e instanceof Error ? e.message : 'failed'}</p>`).run()
+      }
+    },
+  },
   {
     title: 'Image',
     hint: 'Embed by URL',

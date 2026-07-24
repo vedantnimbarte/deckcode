@@ -9,6 +9,7 @@ import {
 } from './library.ts'
 import { ContentCollection, useContent } from '../shell/Collection.tsx'
 import { setFolder as setItemFolder, KIND_LABEL } from '../shell/registry.ts'
+import { downloadBackup, importAll } from '../shell/backup.ts'
 
 type Go = (v: 'dashboard' | 'ai' | 'library' | 'favourites' | 'folders' | 'shared' | 'settings' | 'billing') => void
 
@@ -102,7 +103,7 @@ export function AiHub() {
         <textarea id="ai-prompt" className="ai-prompt" rows={3} placeholder="e.g. A 10-slide intro to WebAssembly for backend engineers…"
           value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         <div className="ai-hero-foot">
-          <span className="ai-hint">Drafting opens in the editor, where slides, images and rewrites are AI-assisted.</span>
+          <span className="ai-hint">Drafting opens in the editor. AI also lives inside docs — type <kbd>/</kbd> then “Ask AI” to summarize or continue a page.</span>
           <button className="btn-primary" onClick={() => draftDeck(prompt)} disabled={!prompt.trim()}><Icon name="sparkle" /><span>Draft deck</span></button>
         </div>
       </div>
@@ -292,6 +293,24 @@ export function Settings() {
           <select className="field-input compact" value={theme} onChange={(e) => setDefaultTheme(e.target.value)}>
             {THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
+        </div>
+      </Panel>
+
+      <Panel title="Data & backup" desc="Your decks, docs, sheets and dashboards live in this browser. Export a backup to keep them safe or move them.">
+        <div className="setting-line">
+          <span className="setting-name">Backup</span>
+          <div className="row" style={{ gap: '0.5rem' }}>
+            <button className="btn-ghost" onClick={downloadBackup}><Icon name="download" /><span>Export all</span></button>
+            <label className="btn-ghost" style={{ cursor: 'pointer' }}>
+              <Icon name="external" /><span>Import…</span>
+              <input type="file" accept="application/json" hidden onChange={async (e) => {
+                const f = e.target.files?.[0]; e.target.value = ''
+                if (!f) return
+                try { const n = importAll(await f.text()); alert(`Restored ${n} items. Reloading.`); location.reload() }
+                catch { alert('That file could not be read as a DeckCode backup.') }
+              }} />
+            </label>
+          </div>
         </div>
       </Panel>
 

@@ -7,6 +7,7 @@ import {
   renameSheet, saveWorkbook, type WorkbookMeta,
 } from './store.ts'
 import type { Workbook } from './formula.ts'
+import { ShareButton } from '../shell/ShareButton.tsx'
 
 // Sheets workspace — the ledger. A workbook list, then a full-bleed grid with sheet tabs.
 export function SheetsApp() {
@@ -72,6 +73,7 @@ export function SheetsApp() {
           onChange={(e) => edit({ ...wb, name: e.target.value })}
         />
         <span className="sheets-meta">edited {editedLabel(wb.updatedAt)}</span>
+        <ShareButton kind="sheet" id={wb.id} className="sheets-share" />
       </header>
 
       <Grid wb={wb} sheetId={sheet.id} onChange={edit} />

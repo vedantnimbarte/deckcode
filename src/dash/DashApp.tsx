@@ -8,6 +8,7 @@ import {
   type Dashboard, type Tile, type TileType,
 } from './store.ts'
 import type { Agg } from './data.ts'
+import { ShareButton } from '../shell/ShareButton.tsx'
 
 const TILE_KINDS: { type: TileType; label: string }[] = [
   { type: 'kpi', label: 'KPI' }, { type: 'bar', label: 'Bar' }, { type: 'line', label: 'Line' },
@@ -87,6 +88,7 @@ export function DashApp() {
           )}
         </div>
         <div className="dash-actions">
+          <ShareButton kind="dashboard" id={db.id} />
           <button className="btn-ghost" disabled={!db.tiles.length} onClick={() => window.print()} title="Export / print to PDF"><Icon name="download" /><span>Export</span></button>
           <button className="btn-ghost" disabled={!db.wbId} onClick={() => setAdding((a) => !a)}><Icon name="plus" /><span>Add tile</span></button>
         </div>

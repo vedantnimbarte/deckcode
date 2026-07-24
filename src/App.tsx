@@ -8,6 +8,7 @@ import { Deck } from './deck/Deck.tsx'
 import { applyUi, getUiPref } from './deck/ui-theme.ts'
 import { Presenter } from './deck/Presenter.tsx'
 import { Shell } from './deck/Shell.tsx'
+import { SharePage } from './shell/SharePage.tsx'
 import { upsertDeck, getDeck } from './deck/library.ts'
 
 const STEP_RE = /\n?[ \t]*<!--\s*step\s*-->[ \t]*\n?/
@@ -60,6 +61,11 @@ export function App() {
   }, [])
 
   const params = new URLSearchParams(location.search)
+
+  // Read-only shared content (?share=<encoded>) — self-contained, no store access.
+  if (params.has('share')) {
+    return <SharePage />
+  }
 
   // App shell — dashboard, AI, library, favourites, folders, shared, settings, billing.
   // Routed by ?view=<page>; doesn't need rendered slides.

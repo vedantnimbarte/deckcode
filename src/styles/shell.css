@@ -65,4 +65,14 @@
 .embed-modal { width: min(34rem, 94vw); background: var(--c-canvas); border: 1px solid var(--c-hairline); border-radius: var(--c-r-xl); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3); padding: 1.1rem; }
 .embed-modal-title { font: 500 1.05rem var(--c-serif); color: var(--c-ink); margin-bottom: 0.8rem; }
 
+/* ---- read-only share page ---- */
+.share { min-height: 100%; background: var(--c-canvas); color: var(--c-ink); }
+.share-bar { display: flex; align-items: center; justify-content: space-between; padding: 0.7rem clamp(1rem, 5vw, 3rem); border-bottom: 1px solid var(--c-hairline); position: sticky; top: 0; background: color-mix(in srgb, var(--c-canvas) 90%, transparent); backdrop-filter: blur(8px); z-index: 5; }
+.share-brand { display: inline-flex; align-items: center; gap: 0.5rem; font: 500 1rem var(--c-serif); color: var(--c-ink); text-decoration: none; }
+.share-tag { font: 500 0.7rem var(--c-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--c-primary); }
+.share-body { max-width: 60rem; margin: 0 auto; padding: clamp(1.5rem, 5vw, 3rem) clamp(1rem, 5vw, 2.5rem) 6rem; }
+.share-body .doc-canvas { padding: 0; }
+.share-bad { color: var(--c-muted); font: 1rem var(--c-sans); padding: 3rem 0; text-align: center; }
+.share-sheet .dtable th { background: var(--c-surface-soft); }
+
 @media (prefers-reduced-motion: reduce) { .coll-card, .doc-embed-tools { transition: none; } }

@@ -5,6 +5,7 @@ import { Database } from './Database.tsx'
 import { loadDocs, newDoc, removeDoc, patchDoc, docTitle, editedLabel, type DocKind, type DocRecord } from './store.ts'
 import { docToDeckMarkdown } from './toDeck.ts'
 import { TEMPLATES, type Template } from './templates.ts'
+import { ShareButton } from '../shell/ShareButton.tsx'
 import { upsertDeck } from '../deck/library.ts'
 import { parseDeck } from '../deck/parse.ts'
 
@@ -92,6 +93,7 @@ export function DocsApp() {
                 {openDoc.kind === 'page' && (
                   <button title="Convert this page to a slide deck" onClick={() => convertToDeck(openDoc)}><Icon name="layers" /><span>To deck</span></button>
                 )}
+                <ShareButton kind="doc" id={openDoc.id} className="docs-bar-share" />
                 <button className="docs-bar-del" title="Delete" onClick={() => remove(openDoc.id)}><Icon name="trash" /></button>
               </div>
             </header>
